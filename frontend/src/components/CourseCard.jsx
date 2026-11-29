@@ -1,5 +1,6 @@
 import styles from './CourseCard.module.scss'
 import CoachCard from './CoachCard.jsx'
+import { Link } from 'react-router'
 
 const currency = new Intl.NumberFormat('es-ES', {
   style: 'currency',
@@ -14,7 +15,11 @@ export default function CourseCard({ course, children }) {
       className={styles.card}
       aria-labelledby={`course-${course.id}-title`}
     >
-      <div className={styles.media}>
+      <Link
+        to={`/courses/${course.id}`}
+        className={styles.media}
+        aria-label={`Ver detalles de ${course.title}`}
+      >
         {course.cover_url && (
           <img
             src={course.cover_url}
@@ -25,14 +30,16 @@ export default function CourseCard({ course, children }) {
             height={320}
           />
         )}
-      </div>
+      </Link>
 
       <div className={styles.content}>
         <p>
           Curso #{course.id} - {course.specialty.name}
         </p>
 
-        <h2 id={`course-${course.id}-title`}>{course.title}</h2>
+        <h2 id={`course-${course.id}-title`}>
+          <Link to={`/courses/${course.id}`}>{course.title}</Link>
+        </h2>
 
         <p className={styles.description}>{course.description}</p>
         <CoachCard coach={course.coach} />

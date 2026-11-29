@@ -1,5 +1,21 @@
 # Datos iniciales de cursos y especialidades
 
+## Estructura interior: unidades y apartados
+
+Los nombres visibles cambian a **Unidades → Apartados** el 28 de noviembre. Por compatibilidad, la unidad didáctica conserva la tabla/modelo `course_topics`/CourseTopic y el apartado conserva `course_units`/CourseUnit. No se renumeran IDs, se cambia de padre o se ejecuta una migración por este ajuste de etiquetas. En la descripción técnica siguiente, topics/units mantienen sus nombres originales; los contenidos educativos se añadirán dentro de los apartados en otra entrega.
+
+`course_topics`: id, course_id (FK courses, cascade), title (hasta 150), position y timestamps. `course_units`: id, course_topic_id (FK course_topics, cascade), title (hasta 150), position y timestamps. Índices compuestos por padre/posición/ID. Relaciones Course::topics, CourseTopic::course/units y CourseUnit::topic. La migración aditiva no altera cursos existentes ni añade temario ficticio.
+
+El temario se consulta paginado y solo desde el aula autorizada. Los servicios serializan mutaciones bajo bloqueo del usuario actor y curso, revalidan permisos y mantienen posiciones consecutivas (1…n). Los IDs no se renumeran. Las posiciones se validan en aplicación, sin afirmar una restricción SQL de unicidad o rango: el índice permite ordenar también por ID de forma determinista. El backend rechaza recursos de otro padre; no permite mover unidades entre temas ni temas entre cursos en esta entrega.
+
+Equipo docente/Administrator crean, renombran y ordenan. Solo responsable o Administrator borran contenedores vacíos: tema con unidades bloqueado con 409. Las unidades de esta primera entrega contienen únicamente su título; al añadir lecciones/materiales debe ampliarse el control de unidad vacía antes de habilitar su escritura. No se crean tablas vacías de actividades, intentos o progreso. Las FK cascade permiten retirar toda la estructura cuando se elimina un curso con la autorización vigente.
+
+## Ficha pública individual
+
+GET/HEAD `/api/v1/catalog/courses/{course}` reutiliza `Course::publiclyVisible()` y devuelve 404 para registros ausentes o fuera del catálogo, sin excepciones por rol. `PublicCourseDetailResource` amplía la representación pública con categoría superior nullable y colaboradores actuales ordenados, sin alterar el contrato de las tarjetas o la lectura privada de edición. Las identidades docentes reutilizan `PublicCoachResource`, incluidos avatar público y medallas de la especialidad sujetas a privacidad. No expone estado privado de inscripción ni permisos de gestión; no hay migraciones nuevas.
+
+La organización prevista para los contenidos es Curso → Unidad → Apartado → elementos ordenados de vídeo, lección multimedia o cuestionario. Práctica y examen compartirán sistema de preguntas con configuración distinta que se concretará al implementarlo. Los contenedores de unidad y apartado ya existen; todavía no hay tablas ni endpoints de contenidos educativos. La autorización para leer lecciones y los permisos de eliminación por autor se incorporarán con las entidades reales.
+
 El modelo organiza los cursos por especialidad y relaciona cada Coach con las materias que puede impartir. El esquema se reproduce mediante migraciones. La API permite crear cursos como borrador o publicado y consultar un catálogo público; React ofrece el formulario de creación y el catálogo de tarjetas en `/courses`.
 
 ## Tablas y decisiones
@@ -20,6 +36,7 @@ El modelo organiza los cursos por especialidad y relaciona cada Coach con las ma
 | `status` | `draft` por defecto; admite `draft` o `published` | Separar preparación y publicación |
 | `price` | `DECIMAL(10,2)`, obligatorio, 0 por defecto; CHECK >= 0 | Importe en euros; cero significa gratuito |
 | `cover_path` | Texto nullable, hasta 255 caracteres | Ruta interna de la portada en el disco privado local; no se expone en la API |
+| `banner_path` | Texto nullable, hasta 255 caracteres | Imagen opcional 21:9 de la ficha, independiente de la portada; ruta privada no editable ni expuesta |
 | `level` | Enum nullable: beginner, advanced, expert | Nivel del curso; null significa sin clasificar y conserva así los cursos anteriores |
 
 Las FK admiten nulos para conservar cursos anteriores sin inventar responsables ni especialidades. POST `/api/v1/courses` permite crear a Coach y Administrator, con un responsable elegido de rol Coach y perteneciente a la especialidad. El creador Coach debe pertenecer también a esa especialidad; Administrator no necesita pertenecer a ella. Las FK por sí solas solo acreditan existencia. El responsable es único y puede haber varios Coaches adicionales de la misma especialidad. El estado inicial y su modificación posterior mediante PATCH admiten draft/published según los permisos de edición descritos más abajo.
@@ -42,6 +59,24 @@ erDiagram
     USERS ||--o{ COACH_SPECIALTY : coach_id
     SPECIALTIES ||--o{ COACH_SPECIALTY : specialty_id
     COURSES ||--o{ COURSE_COACH : course_id
+    COURSES ||--o{ COURSE_TOPICS : course_id
+    COURSE_TOPICS ||--o{ COURSE_UNITS : course_topic_id
+    COURSE_TOPICS {
+        bigint id PK
+        bigint course_id FK
+        varchar title
+        integer position
+        timestamp created_at
+        timestamp updated_at
+    }
+    COURSE_UNITS {
+        bigint id PK
+        bigint course_topic_id FK
+        varchar title
+        integer position
+        timestamp created_at
+        timestamp updated_at
+    }
     USERS ||--o{ COURSE_COACH : coach_id
     USERS ||--o{ ENROLLMENTS : user_id
     COURSES ||--o{ ENROLLMENTS : course_id
@@ -79,6 +114,7 @@ erDiagram
         varchar status
         decimal price
         varchar cover_path
+        varchar banner_path
         varchar level
     }
     SPECIALTIES {
@@ -101,7 +137,7 @@ erDiagram
 
 El nivel se guarda mediante `CourseLevel`: beginner (principiante), advanced (avanzado) o expert (experto). POST acepta `level` opcional por compatibilidad con el formulario anterior; cuando se incluye se valida como uno de esos tres valores. Omitirlo guarda null, sin elegir un nivel por defecto. Las respuestas de creación y catálogo incluyen level como cadena o null. La migración conserva los cursos existentes sin clasificarlos automáticamente; sus docentes autorizados o Administrator pueden asignarlo posteriormente con PATCH courses/{course}.
 
-POST `/api/v1/courses` requiere sesión Coach o Administrator y CSRF. Recibe `title` (obligatorio, hasta 255 caracteres), `description` (obligatoria, hasta 10000), `specialty_id` y `price` (0 a 99999999.99 EUR, máximo dos decimales con punto). `coach_id` permite elegir al responsable y es obligatorio para Administrator; para Coach es opcional y, si se omite, se utiliza el usuario de sesión por compatibilidad con la primera versión. El responsable elegido debe ser Coach de la especialidad. `additional_coach_ids` es opcional, con hasta 100 identificadores distintos de otros Coaches de la especialidad, sin repetir al responsable. El creador puede incluirse como colaborador si elige a otra persona como responsable. `status` es opcional, admite únicamente draft/published y conserva draft si se omite. Student recibe 403. Se elige al crear; no se publican automáticamente los borradores existentes.
+POST `/api/v1/courses` requiere sesión Coach o Administrator y CSRF. Recibe `title` (obligatorio, hasta 255 caracteres), `description` (obligatoria, hasta 10000), `specialty_id` y `price` (0 a 99999999.99 EUR, máximo dos decimales con punto). `coach_id` permite elegir al responsable y es obligatorio para Administrator; para Coach es opcional y, si se omite, se utiliza el usuario de sesión por compatibilidad con la primera versión. El responsable elegido debe ser Coach de la especialidad. `additional_coach_ids` es opcional, con hasta tres identificadores distintos de otros Coaches de la especialidad, sin repetir al responsable. El creador puede incluirse como colaborador si elige a otra persona como responsable. `status` es opcional, admite únicamente draft/published y conserva draft si se omite. Student recibe 403. Se elige al crear; no se publican automáticamente los borradores existentes.
 
 La creación admite JSON sin portada y `multipart/form-data` con un archivo opcional `cover`. Devuelve 201 con `data`: id, título, descripción, responsable, especialidad, estado, nivel, precio como cadena con dos decimales, `additional_coaches` (id/nombre) ordenados por nombre/id y `cover_url` (URL relativa protegida o null). Location señala ahora la URI privada GET courses/{course}; no amplía los permisos de acceso. El contrato está en [OpenAPI](../backend/openapi.json).
 
@@ -123,7 +159,7 @@ CourseUpdateService bloquea por id ascendente a editor y docentes anteriores/nue
 
 ### Almacenamiento de la portada
 
-Para editar sin archivo se utiliza PATCH JSON; para reemplazar la portada se envía POST multipart a la misma URI con _method=PATCH y CSRF. En multipart, additional_coach_ids admite los elementos de array habituales o una cadena JSON de hasta 4096 bytes (incluido [] para vaciar colaboradores junto con el archivo). La lista decodificada conserva los límites de 100 docentes y las validaciones de asignación. remove_cover=true retira la portada; no se combina con cover. La ruta interna no es editable.
+Para editar sin archivo se utiliza PATCH JSON; para reemplazar la portada se envía POST multipart a la misma URI con _method=PATCH y CSRF. En multipart, additional_coach_ids admite los elementos de array habituales o una cadena JSON de hasta 4096 bytes (incluido [] para vaciar colaboradores junto con el archivo). La lista decodificada conserva el límite de tres colaboradores y las validaciones de asignación. remove_cover=true retira la portada; no se combina con cover. La ruta interna no es editable.
 
 El reemplazo se almacena con nombre generado y el archivo anterior se elimina después de guardar la transacción. Si falla el guardado, el archivo anterior sigue disponible y se elimina el nuevo. Los fallos excepcionales de limpieza se registran sin ocultar el error original ni convertir un guardado confirmado en fallo. No se afirma atomicidad distribuida frente a caídas del proceso o una transacción externa que envolviera el servicio.
 
@@ -159,6 +195,8 @@ Se conserva íntegra la migración original de courses. Nuevas migraciones:
 - [Relacionar Coaches con especialidades](../backend/database/migrations/2026_11_15_000004_create_coach_specialty_table.php).
 - [Relacionar cursos con Coaches adicionales](../backend/database/migrations/2026_11_17_000001_create_course_coach_table.php).
 - [Añadir portada opcional](../backend/database/migrations/2026_11_18_000001_add_cover_path_to_courses_table.php).
+- [Añadir banner opcional](../backend/database/migrations/2026_11_27_000001_add_banner_path_to_courses_table.php).
+- [Crear temas y unidades](../backend/database/migrations/2026_11_28_000001_create_course_outline_tables.php).
 - [Añadir nivel opcional](../backend/database/migrations/2026_11_20_000001_add_level_to_courses_table.php).
 
 Las dos primeras migraciones ya aplicadas se conservan sin modificaciones. El renombrado usa operaciones nativas para conservar las FK y el CHECK de precio; PostgreSQL requiere además renombrar explícitamente la restricción de `courses.category_id`. El índice único del nombre conserva su nombre histórico, sin alterar su comportamiento. Las reversiones se prueban únicamente en bases aisladas; revertir la tabla intermedia elimina sus asociaciones y no es un procedimiento para reiniciar desarrollo.

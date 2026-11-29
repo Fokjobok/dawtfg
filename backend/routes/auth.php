@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\CourseClassroomController;
 use App\Http\Controllers\Api\V1\CourseController;
+use App\Http\Controllers\Api\V1\CourseTopicController;
+use App\Http\Controllers\Api\V1\CourseUnitController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\MedalController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -13,6 +16,17 @@ use Illuminate\Support\Facades\Route;
 
 // The web group resolves SPA sessions even without Origin and protects mutations with CSRF.
 Route::prefix('api/v1')->group(function (): void {
+    Route::middleware('auth:sanctum')->scopeBindings()->group(function (): void {
+        Route::get('courses/{course}/classroom', CourseClassroomController::class)->whereNumber('course')->name('api.v1.courses.classroom');
+        Route::get('courses/{course}/topics', [CourseTopicController::class, 'index'])->whereNumber('course')->name('api.v1.courses.topics.index');
+        Route::post('courses/{course}/topics', [CourseTopicController::class, 'store'])->whereNumber('course')->name('api.v1.courses.topics.store');
+        Route::patch('courses/{course}/topics/{topic}', [CourseTopicController::class, 'update'])->whereNumber(['course', 'topic'])->name('api.v1.courses.topics.update');
+        Route::delete('courses/{course}/topics/{topic}', [CourseTopicController::class, 'destroy'])->whereNumber(['course', 'topic'])->name('api.v1.courses.topics.destroy');
+        Route::get('courses/{course}/topics/{topic}/units', [CourseUnitController::class, 'index'])->whereNumber(['course', 'topic'])->name('api.v1.courses.units.index');
+        Route::post('courses/{course}/topics/{topic}/units', [CourseUnitController::class, 'store'])->whereNumber(['course', 'topic'])->name('api.v1.courses.units.store');
+        Route::patch('courses/{course}/topics/{topic}/units/{unit}', [CourseUnitController::class, 'update'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.courses.units.update');
+        Route::delete('courses/{course}/topics/{topic}/units/{unit}', [CourseUnitController::class, 'destroy'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.courses.units.destroy');
+    });
     Route::get('categories', [CategoryController::class, 'index'])->middleware('auth:sanctum')->name('api.v1.categories.index');
     Route::post('categories', [CategoryController::class, 'store'])->middleware('auth:sanctum')->name('api.v1.categories.store');
     Route::patch('specialties/{specialty}', [SpecialtyController::class, 'updateCategory'])->whereNumber('specialty')->middleware('auth:sanctum')->name('api.v1.specialties.updateCategory');

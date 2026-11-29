@@ -28,6 +28,8 @@ export default function CreateCoursePage() {
   const [coachesStatus, setCoachesStatus] = useState('idle')
 
   const [cover, setCover] = useState(null)
+  const [banner, setBanner] = useState(null)
+
   const [saveStatus, setSaveStatus] = useState('idle')
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
@@ -135,11 +137,22 @@ export default function CreateCoursePage() {
     setErrors({})
     setMessage('')
 
+    //comprueba tamaño de la portada externa
     if (cover && cover.size > 2 * 1024 * 1024) {
       setErrors({
         cover: ['La imagen no puede superar los 2 MB.'],
       })
       setMessage('Revisa la imagen de portada.')
+      setSaveStatus('error')
+      return
+    }
+
+    //comprueba tamaño de la portada interna
+    if (banner && banner.size > 2 * 1024 * 1024) {
+      setErrors({
+        banner: ['El banner no puede superar los 2 MB.'],
+      })
+      setMessage('Revisa el banner del curso.')
       setSaveStatus('error')
       return
     }
@@ -153,10 +166,12 @@ export default function CreateCoursePage() {
           price: form.pricingType === 'free' ? '0.00' : form.price,
         },
         cover,
+        banner,
       )
 
       setForm(initialForm)
       setCover(null)
+      setBanner(null)
       setCoaches([])
       setCoachesStatus('idle')
       formElement.reset()
@@ -213,6 +228,26 @@ export default function CreateCoursePage() {
   function handleCoachesChange(event) {
     const ids = Array.from(event.target.selectedOptions, (option) =>
       Number(option.value),
+    )
+
+    if (ids.length > 3) {
+      setErrors((current) => ({
+        ...current,
+        additional_coach_ids: [
+          'Puedes seleccionar un máximo de tres colaboradores.',
+        ],
+      }))
+      return
+    }
+
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([field]) =>
+            field !== 'additional_coach_ids' &&
+            !field.startsWith('additional_coach_ids.'),
+        ),
+      ),
     )
 
     setForm((current) => ({
@@ -334,7 +369,7 @@ export default function CreateCoursePage() {
                 onChange={handleCoachesChange}
                 errors={collaboratorErrors}
                 disabled={!form.coach_id || coaches.length < 2}
-                hint="Opcional. Mantén Ctrl pulsado para seleccionar o desmarcar varios."
+                hint="Opcional. Máx. 3 colaboradores. Mantén Ctrl para seleccionar varios."
               >
                 {coaches
                   .filter((coach) => String(coach.id) !== form.coach_id)
@@ -413,7 +448,18 @@ export default function CreateCoursePage() {
             accept="image/jpeg,image/png,image/webp"
             onChange={(event) => setCover(event.target.files?.[0] ?? null)}
             errors={errors.cover}
-            hint="Opcional. JPG, PNG o WebP; máximo 2 MB y 4096 × 4096 píxeles."
+            hint="Opcional. Ratio aspecto 2:1. JPG, PNG o WebP, máximo 2 MB y 4096 × 2048 píxeles."
+          />
+
+          <FormField
+            id="banner"
+            name="banner"
+            label="Banner de la ficha"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => setBanner(event.target.files?.[0] ?? null)}
+            errors={errors.banner}
+            hint="Opcional. Ratio aspecto 21:9, por ejemplo 2100 × 900. JPG, PNG o WebP, máximo 2 MB y 4096 × 2048 píxeles."
           />
 
           {message && (

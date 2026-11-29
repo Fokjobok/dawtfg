@@ -790,7 +790,8 @@
                     "status": "draft",
                     "additional_coaches": [],
                     "cover_url": null,
-                    "level": "beginner"
+                    "level": "beginner",
+                    "banner_url": null
                   }
                 }
               }
@@ -3537,6 +3538,1046 @@
           }
         }
       }
+    },
+    "/api/v1/catalog/courses/{course}": {
+      "get": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "showPublicCourse",
+        "summary": "Consultar la ficha pública de un curso",
+        "description": "Sin sesión. Mismo alcance que el catálogo: publicado, con especialidad y responsable Coach asignado. Devuelve 404 si no existe o está fuera del catálogo, también para responsable, colaboradores y Administrator. No amplía GET courses/{course}, que sigue siendo privado. Sin temario, archivos educativos, inscripciones ajenas ni permisos de edición. No-store.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha pública del curso; no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCourseDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Curso inexistente o no visible en el catálogo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "headPublicCourse",
+        "summary": "Cabeceras de la ficha pública de un curso",
+        "description": "Sin sesión. Mismo alcance que el catálogo: publicado, con especialidad y responsable Coach asignado. Devuelve 404 si no existe o está fuera del catálogo, también para responsable, colaboradores y Administrator. No amplía GET courses/{course}, que sigue siendo privado. Sin temario, archivos educativos, inscripciones ajenas ni permisos de edición. No-store.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cabeceras de ficha pública, sin cuerpo."
+          },
+          "404": {
+            "description": "Curso inexistente o no visible; sin cuerpo."
+          },
+          "500": {
+            "description": "Error interno; sin cuerpo."
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/banner": {
+      "get": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "getCourseBanner",
+        "summary": "Consultar el banner del curso",
+        "description": "Imagen privada independiente de la portada. Lectura pública si el curso cumple el alcance del catálogo; para borradores/incompletos solo Administrator o docentes actuales. Sin sesión 401 y sin permiso 403. Sin banner/archivo/curso 404. Cache-Control no-store/private, MIME real, nosniff y CSP restrictiva. HEAD no devuelve cuerpo. El parámetro v de la URL cambia al reemplazar el archivo.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Banner del curso.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store, private"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Curso, banner o archivo inexistentes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "headCourseBanner",
+        "summary": "Cabeceras del banner del curso",
+        "description": "Imagen privada independiente de la portada. Lectura pública si el curso cumple el alcance del catálogo; para borradores/incompletos solo Administrator o docentes actuales. Sin sesión 401 y sin permiso 403. Sin banner/archivo/curso 404. Cache-Control no-store/private, MIME real, nosniff y CSP restrictiva. HEAD no devuelve cuerpo. El parámetro v de la URL cambia al reemplazar el archivo.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cabeceras de la imagen."
+          },
+          "401": {
+            "description": "Sin sesión."
+          },
+          "403": {
+            "description": "Sin permiso."
+          },
+          "404": {
+            "description": "Curso, banner o archivo inexistentes; sin cuerpo."
+          },
+          "500": {
+            "description": "Error interno."
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/classroom": {
+      "get": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "getCourseClassroom",
+        "summary": "Consultar el acceso al aula",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseClassroomResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "headCourseClassroom",
+        "summary": "Cabeceras: consultar el acceso al aula",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private. Sin cuerpo."
+          },
+          "401": {
+            "description": "Respuesta HTTP 401 Sin cuerpo."
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada. Sin cuerpo."
+          },
+          "500": {
+            "description": "Respuesta HTTP 500 Sin cuerpo."
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics": {
+      "get": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "listCourseTopics",
+        "summary": "Listar unidades didácticas",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseTopicCollection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "headCourseTopics",
+        "summary": "Cabeceras de unidades didácticas",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private. Sin cuerpo."
+          },
+          "401": {
+            "description": "Respuesta HTTP 401 Sin cuerpo."
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada. Sin cuerpo."
+          },
+          "422": {
+            "description": "Respuesta HTTP 422 Sin cuerpo."
+          },
+          "500": {
+            "description": "Respuesta HTTP 500 Sin cuerpo."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "createCourseTopic",
+        "summary": "Crear unidad didáctica",
+        "description": "Responsable, colaboradores o Administrator, con sesión/CSRF y revalidación bajo bloqueo usuario -> curso. Posiciones consecutivas. Padres de ruta vinculados, sin reasignación por cuerpo. Las modificaciones se serializan con edición/borrado del curso. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCourseOutlineInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Elemento creado; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseTopicResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}": {
+      "patch": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "updateCourseTopic",
+        "summary": "Editar u ordenar unidad didáctica",
+        "description": "Responsable, colaboradores o Administrator, con sesión/CSRF y revalidación bajo bloqueo usuario -> curso. Posiciones consecutivas. Padres de ruta vinculados, sin reasignación por cuerpo. Las modificaciones se serializan con edición/borrado del curso. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCourseOutlineInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Elemento actualizado; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseTopicResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "deleteCourseTopic",
+        "summary": "Borrar unidad didáctica vacía",
+        "description": "Solo responsable actual o Administrator, con sesión/CSRF. No borra temas con unidades (409). Las unidades de esta entrega solo tienen título y están vacías; sin tablas de lecciones. Renumera hermanos. No borra recursos ajenos al padre. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado confirmado, sin cuerpo; no-store/private."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La unidad contiene apartados y no se puede borrar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}/units": {
+      "get": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "listCourseUnits",
+        "summary": "Listar apartados",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseUnitCollection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "headCourseUnits",
+        "summary": "Cabeceras de apartados",
+        "description": "Sesión obligatoria. Lectura para docentes actuales/Administrator, incluidos borradores, o cuenta con inscripción propia si el curso sigue en catálogo público. La inscripción conserva acceso al cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca acceso del inscrito. Lectores autenticados ajenos reciben 404. Respuesta privada/no-store. No expone lecciones, archivos o progreso ficticio. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private. Sin cuerpo."
+          },
+          "401": {
+            "description": "Respuesta HTTP 401 Sin cuerpo."
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada. Sin cuerpo."
+          },
+          "422": {
+            "description": "Respuesta HTTP 422 Sin cuerpo."
+          },
+          "500": {
+            "description": "Respuesta HTTP 500 Sin cuerpo."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "createCourseUnit",
+        "summary": "Crear apartado",
+        "description": "Responsable, colaboradores o Administrator, con sesión/CSRF y revalidación bajo bloqueo usuario -> curso. Posiciones consecutivas. Padres de ruta vinculados, sin reasignación por cuerpo. Las modificaciones se serializan con edición/borrado del curso. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCourseOutlineInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Elemento creado; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseUnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}/units/{unit}": {
+      "patch": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "updateCourseUnit",
+        "summary": "Editar u ordenar apartado",
+        "description": "Responsable, colaboradores o Administrator, con sesión/CSRF y revalidación bajo bloqueo usuario -> curso. Posiciones consecutivas. Padres de ruta vinculados, sin reasignación por cuerpo. Las modificaciones se serializan con edición/borrado del curso. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCourseOutlineInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Elemento actualizado; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseUnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "deleteCourseUnit",
+        "summary": "Borrar apartado vacío",
+        "description": "Solo responsable actual o Administrator, con sesión/CSRF. En esta entrega las unidades solo tienen título y están vacías; no existen aún lecciones o materiales. Renumera las unidades del tema. Antes de incorporar contenido se debe ampliar la comprobación de unidad vacía. No borra recursos de otro padre. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado confirmado, sin cuerpo; no-store/private."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3984,13 +5025,13 @@
           },
           "additional_coach_ids": {
             "type": "array",
-            "maxItems": 100,
+            "maxItems": 3,
             "uniqueItems": true,
             "items": {
               "type": "integer",
               "minimum": 1
             },
-            "description": "Opcional. Hasta 100 identificadores distintos de Coaches de la especialidad. Excluir al responsable elegido. El creador Coach puede incluirse si otra persona es responsable."
+            "description": "Opcional. Hasta tres identificadores distintos de Coaches de la especialidad. Excluir al responsable elegido. El creador Coach puede incluirse si otra persona es responsable. Máximo tres colaboradores, además del único responsable."
           },
           "coach_id": {
             "type": "integer",
@@ -4024,7 +5065,8 @@
           "price",
           "additional_coaches",
           "cover_url",
-          "level"
+          "level",
+          "banner_url"
         ],
         "additionalProperties": false,
         "properties": {
@@ -4087,6 +5129,18 @@
               }
             ],
             "description": "null indica que el nivel todavía no se ha clasificado."
+          },
+          "banner_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "URL relativa versionada del banner opcional 21:9, o null. Público solo mientras el curso sea visible en catálogo; borradores e incompletos requieren permiso docente. No sustituye cover_url."
           }
         }
       },
@@ -4248,13 +5302,13 @@
           },
           "additional_coach_ids": {
             "type": "array",
-            "maxItems": 100,
+            "maxItems": 3,
             "uniqueItems": true,
             "items": {
               "type": "integer",
               "minimum": 1
             },
-            "description": "Opcional. Hasta 100 identificadores distintos de Coaches de la especialidad. Excluir al responsable elegido. El creador Coach puede incluirse si otra persona es responsable."
+            "description": "Opcional. Hasta tres identificadores distintos de Coaches de la especialidad. Excluir al responsable elegido. El creador Coach puede incluirse si otra persona es responsable. Máximo tres colaboradores, además del único responsable."
           },
           "coach_id": {
             "type": "integer",
@@ -4278,6 +5332,11 @@
           "level": {
             "$ref": "#/components/schemas/CourseLevel",
             "description": "Opcional por compatibilidad. Si se incluye, debe ser uno de los tres niveles. Si se omite, el curso queda sin clasificar; no se asigna un nivel automáticamente."
+          },
+          "banner": {
+            "type": "string",
+            "format": "binary",
+            "description": "Banner opcional JPG/JPEG, PNG o WebP, máximo 2048 KiB y 4096 píxeles de ancho/2048 de alto, proporción aproximada 21:9 con tolerancia relativa de ±0,5 % en ancho/alto (por ejemplo 2100x900 o 2800x1200). Validación de contenido y dimensiones, sin SVG. Nombre generado en disco privado, independiente de la portada."
           }
         }
       },
@@ -4434,7 +5493,8 @@
           "coach",
           "specialty",
           "can_change_responsible",
-          "can_delete"
+          "can_delete",
+          "banner_url"
         ],
         "additionalProperties": false,
         "properties": {
@@ -4539,6 +5599,18 @@
           "can_delete": {
             "type": "boolean",
             "description": "true solo para Administrator o el Coach responsable actual. Un colaborador no puede borrar el curso; el servidor verifica siempre el permiso."
+          },
+          "banner_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "URL relativa versionada del banner opcional 21:9, o null. Público solo mientras el curso sea visible en catálogo; borradores e incompletos requieren permiso docente. No sustituye cover_url."
           }
         }
       },
@@ -4657,13 +5729,13 @@
           },
           "additional_coach_ids": {
             "type": "array",
-            "maxItems": 100,
+            "maxItems": 3,
             "uniqueItems": true,
             "items": {
               "type": "integer",
               "minimum": 1
             },
-            "description": "Opcional: conserva la lista si se omite; [] la vacía sin quitar al responsable. Todos deben ser Coaches de la especialidad y distintos del responsable."
+            "description": "Opcional: conserva la lista si se omite; [] la vacía sin quitar al responsable. Todos deben ser Coaches de la especialidad y distintos del responsable. Máximo tres colaboradores, además del único responsable."
           },
           "coach_id": {
             "type": "integer",
@@ -4685,6 +5757,10 @@
           "remove_cover": {
             "type": "boolean",
             "description": "Elimina la portada actual después de guardar. No combinar con cover."
+          },
+          "remove_banner": {
+            "type": "boolean",
+            "description": "Retira solo el banner después de guardar. Omitir conserva el actual. No combinar true con un archivo banner. Repetir sin banner mantiene null."
           }
         },
         "minProperties": 1
@@ -4727,13 +5803,13 @@
             "oneOf": [
               {
                 "type": "array",
-                "maxItems": 100,
+                "maxItems": 3,
                 "uniqueItems": true,
                 "items": {
                   "type": "integer",
                   "minimum": 1
                 },
-                "description": "Opcional: conserva la lista si se omite; [] la vacía sin quitar al responsable. Todos deben ser Coaches de la especialidad y distintos del responsable."
+                "description": "Opcional: conserva la lista si se omite; [] la vacía sin quitar al responsable. Todos deben ser Coaches de la especialidad y distintos del responsable. Máximo tres colaboradores, además del único responsable."
               },
               {
                 "type": "string",
@@ -4772,6 +5848,15 @@
             "type": "string",
             "const": "PATCH",
             "description": "Enviar multipart mediante POST a la misma URI con este campo."
+          },
+          "banner": {
+            "type": "string",
+            "format": "binary",
+            "description": "Banner opcional JPG/JPEG, PNG o WebP, máximo 2048 KiB y 4096 píxeles de ancho/2048 de alto, proporción aproximada 21:9 con tolerancia relativa de ±0,5 % en ancho/alto (por ejemplo 2100x900 o 2800x1200). Validación de contenido y dimensiones, sin SVG. Nombre generado en disco privado, independiente de la portada."
+          },
+          "remove_banner": {
+            "type": "boolean",
+            "description": "Retira solo el banner después de guardar. Omitir conserva el actual. No combinar true con un archivo banner. Repetir sin banner mantiene null."
           }
         },
         "minProperties": 2,
@@ -5771,6 +6856,422 @@
             "description": "Categoría existente o null para dejar sin clasificar. No modifica nombre, docentes o cursos."
           }
         }
+      },
+      "PublicCourseDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "description",
+          "price",
+          "specialty",
+          "coach",
+          "cover_url",
+          "level",
+          "category",
+          "additional_coaches",
+          "banner_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{2}$",
+            "description": "Importe en EUR con exactamente dos decimales."
+          },
+          "specialty": {
+            "$ref": "#/components/schemas/Specialty"
+          },
+          "coach": {
+            "$ref": "#/components/schemas/PublicCoach"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Portada accesible sin sesión mientras el curso sea visible en el catálogo, o null."
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CourseLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null indica que el nivel todavía no se ha clasificado."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Category"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Categoría superior de la especialidad, o null si aún no se ha clasificado."
+          },
+          "additional_coaches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCoach"
+            },
+            "description": "Colaboradores actuales de rol Coach y asignados a la especialidad, ordenados por nombre/ID. Mismas reglas de privacidad de medallas que el responsable."
+          },
+          "banner_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri-reference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "URL relativa versionada del banner opcional 21:9, o null. Público solo mientras el curso sea visible en catálogo; borradores e incompletos requieren permiso docente. No sustituye cover_url."
+          }
+        },
+        "description": "Ficha pública de un curso visible en el catálogo. Añade categoría y docentes colaboradores sin datos privados ni estado de inscripción."
+      },
+      "PublicCourseDetailResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PublicCourseDetail"
+          }
+        }
+      },
+      "CourseTopic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "position",
+          "units_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "units_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Número real de apartados de la unidad."
+          }
+        },
+        "description": "Unidad didáctica visible en el aula. Conserva el identificador técnico CourseTopic y las rutas topics por compatibilidad."
+      },
+      "CourseUnit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "description": "Apartado de una unidad didáctica. Conserva el identificador técnico CourseUnit y las rutas units por compatibilidad. Todavía sin contenidos educativos."
+      },
+      "CourseClassroom": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status",
+          "can_manage",
+          "can_delete_outline"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          },
+          "can_manage": {
+            "type": "boolean",
+            "description": "Responsable, colaboradores actuales o Administrator. La API siempre vuelve a comprobar los permisos."
+          },
+          "can_delete_outline": {
+            "type": "boolean",
+            "description": "Responsable o Administrator; una unidad solo se borra si no tiene apartados. Los apartados aún están vacíos en esta entrega."
+          }
+        }
+      },
+      "CourseClassroomResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CourseClassroom"
+          }
+        }
+      },
+      "CourseTopicResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CourseTopic"
+          }
+        }
+      },
+      "CourseUnitResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CourseUnit"
+          }
+        }
+      },
+      "CourseTopicCollection": {
+        "type": "object",
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseTopic"
+            }
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "first": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "prev": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "next": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "meta": {
+            "type": "object",
+            "required": [
+              "current_page",
+              "last_page",
+              "per_page",
+              "total"
+            ],
+            "properties": {
+              "current_page": {
+                "type": "integer"
+              },
+              "last_page": {
+                "type": "integer"
+              },
+              "per_page": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "CourseUnitCollection": {
+        "type": "object",
+        "required": [
+          "data",
+          "links",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CourseUnit"
+            }
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "first": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "prev": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "next": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "meta": {
+            "type": "object",
+            "required": [
+              "current_page",
+              "last_page",
+              "per_page",
+              "total"
+            ],
+            "properties": {
+              "current_page": {
+                "type": "integer"
+              },
+              "last_page": {
+                "type": "integer"
+              },
+              "per_page": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "StoreCourseOutlineInput": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Opcional: posición entre 1 y número de hermanos + 1. Omitir añade al final. Se reordenan los demás en la misma transacción."
+          }
+        },
+        "description": "Nombre y posición. No acepta id/course_id/course_topic_id editables; los padres se resuelven y validan desde la ruta."
+      },
+      "UpdateCourseOutlineInput": {
+        "type": "object",
+        "anyOf": [
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "position"
+            ]
+          }
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Posición entre 1 y número actual de hermanos; mueve el elemento y desplaza los demás. Misma posición/nombre no cambia fechas."
+          }
+        },
+        "description": "Al menos title o position. No mueve elementos entre cursos o temas."
       }
     },
     "responses": {

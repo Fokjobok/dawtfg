@@ -52,4 +52,11 @@ class CoursePolicy
 
         return $actor !== null && $this->update($actor, $course);
     }
+
+    public function viewClassroom(User $actor, Course $course): bool
+    {
+        return $this->update($actor, $course)
+            || (Course::publiclyVisible()->whereKey($course->id)->exists()
+                && $course->enrollments()->where('user_id', $actor->id)->exists());
+    }
 }

@@ -19,9 +19,11 @@ class CourseUpdateService
     {
         $newCoverPath = null;
         $oldCoverPath = null;
+        $newBannerPath = null;
+        $oldBannerPath = null;
 
         try {
-            $updated = DB::transaction(function () use ($actor, $course, $attributes, &$newCoverPath, &$oldCoverPath): Course {
+            $updated = DB::transaction(function () use ($actor, $course, $attributes, &$newCoverPath, &$oldCoverPath, &$newBannerPath, &$oldBannerPath): Course {
                 $snapshot = Course::with('additionalCoaches:id')->findOrFail($course->id);
                 $previousIds = $snapshot->additionalCoaches->modelKeys();
                 sort($previousIds);
@@ -39,6 +41,9 @@ class CourseUpdateService
                 $editor = $users->get($actor->id);
                 abort_unless($editor, 403);
                 Gate::forUser($editor)->authorize('update', $current);
+                if (count($additionalIds) > Course::MAX_ADDITIONAL_COACHES) {
+                    throw ValidationException::withMessages(['additional_coach_ids' => ['El curso admite un responsable y un máximo de tres Coaches colaboradores.']]);
+                }
                 if ($ownerId !== (int) $current->coach_id && ! Gate::forUser($editor)->allows('changeResponsible', $current)) {
                     throw ValidationException::withMessages(['coach_id' => ['A collaborator cannot replace the responsible Coach.']]);
                 }
@@ -77,31 +82,50 @@ class CourseUpdateService
                     $oldCoverPath = $current->cover_path;
                     $current->cover_path = null;
                 }
-                $current->save();
+                if (isset($attributes['banner'])) {
+                    $newBannerPath = $attributes['banner']->store('courses/banners', 'local');
+                    if (! is_string($newBannerPath) || $newBannerPath === '') {
+                        throw new RuntimeException('Unable to store the course banner.');
+                    }
+                    $oldBannerPath = $current->banner_path;
+                    $current->banner_path = $newBannerPath;
+                } elseif ($attributes['remove_banner'] ?? false) {
+                    $oldBannerPath = $current->banner_path;
+                    $current->banner_path = null;
+                }
+                if (! $current->save()) {
+                    throw new RuntimeException('Unable to update the course.');
+                }
                 $current->additionalCoaches()->sync($additionalIds);
 
                 return $current->load(['coach:id,name', 'specialty:id,name', 'additionalCoaches' => fn ($query) => $query->orderBy('users.name')->orderBy('users.id')]);
             });
         } catch (Throwable $exception) {
             if (is_string($newCoverPath) && $newCoverPath !== '') {
-                $this->deleteCover($newCoverPath);
+                $this->deleteImage($newCoverPath, 'cover');
+            }
+            if (is_string($newBannerPath) && $newBannerPath !== '') {
+                $this->deleteImage($newBannerPath, 'banner');
             }
             throw $exception;
         }
 
         // The original file stays available until the database change has committed.
         if (is_string($oldCoverPath) && $oldCoverPath !== '') {
-            $this->deleteCover($oldCoverPath);
+            $this->deleteImage($oldCoverPath, 'cover');
+        }
+        if (is_string($oldBannerPath) && $oldBannerPath !== '') {
+            $this->deleteImage($oldBannerPath, 'banner');
         }
 
         return $updated;
     }
 
-    private function deleteCover(string $path): void
+    private function deleteImage(string $path, string $kind): void
     {
         try {
             if (! Storage::disk('local')->delete($path)) {
-                report(new RuntimeException('Unable to clean up a course cover.'));
+                report(new RuntimeException("Unable to clean up a course {$kind}."));
             }
         } catch (Throwable $exception) {
             report($exception);

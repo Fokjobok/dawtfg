@@ -20,6 +20,7 @@ class CourseResource extends JsonResource
             'price' => $this->price,
             'additional_coaches' => CoachResource::collection($this->whenLoaded('additionalCoaches')),
             'cover_url' => $this->cover_path ? route('api.v1.courses.cover', ['course' => $this->id], false) : null,
+            'banner_url' => $this->banner_path ? route('api.v1.courses.banner', ['course' => $this->id], false).'?v='.substr(hash('sha256', $this->banner_path), 0, 16) : null,
         ];
     }
 }

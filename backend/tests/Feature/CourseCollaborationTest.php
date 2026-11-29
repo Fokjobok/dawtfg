@@ -6,11 +6,15 @@ use App\Enums\UserRole;
 use App\Models\Course;
 use App\Models\Specialty;
 use App\Models\User;
+use App\Services\CourseCreationService;
+use App\Services\CourseUpdateService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CourseCollaborationTest extends TestCase
 {
@@ -31,6 +35,89 @@ final class CourseCollaborationTest extends TestCase
         $owner->specialties()->attach($specialty);
 
         return ['title' => 'JavaScript', 'description' => 'Functions and objects.', 'specialty_id' => $specialty->id, 'price' => '0.00'];
+    }
+
+    #[DataProvider('creators')]
+    public function test_courses_allow_three_collaborators_but_not_a_fourth(UserRole $role): void
+    {
+        $owner = $this->user('Owner');
+        $details = $this->details($owner);
+        $actor = $role === UserRole::Coach ? $owner : $this->user('Admin', $role);
+        $ids = [];
+        foreach (['Alice', 'Bob', 'Carol', 'David'] as $name) {
+            $coach = $this->user($name);
+            $coach->specialties()->attach($details['specialty_id']);
+            $ids[] = $coach->id;
+        }
+        $three = array_slice($ids, 0, 3);
+        $this->actingAs($actor);
+        $created = $this->postJson('/api/v1/courses', [...$details, 'coach_id' => $owner->id, 'additional_coach_ids' => $three])
+            ->assertCreated()->assertJsonCount(3, 'data.additional_coaches');
+        $id = $created->json('data.id');
+        $this->postJson('/api/v1/courses', [...$details, 'coach_id' => $owner->id, 'additional_coach_ids' => $ids])
+            ->assertUnprocessable()->assertJsonValidationErrors('additional_coach_ids');
+        $this->patchJson('/api/v1/courses/'.$id, ['additional_coach_ids' => $ids])
+            ->assertUnprocessable()->assertJsonValidationErrors('additional_coach_ids');
+        $this->post('/api/v1/courses/'.$id, ['_method' => 'PATCH', 'additional_coach_ids' => json_encode($ids)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('additional_coach_ids');
+        $this->post('/api/v1/courses/'.$id, ['_method' => 'PATCH', 'additional_coach_ids' => json_encode($three)], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonCount(3, 'data.additional_coaches')->assertJsonPath('data.coach_id', $owner->id);
+        $this->assertDatabaseCount('courses', 1);
+        $this->assertDatabaseCount('course_coach', 3);
+        $this->assertDatabaseMissing('course_coach', ['course_id' => $id, 'coach_id' => $owner->id]);
+    }
+
+    public static function creators(): array
+    {
+        return [[UserRole::Coach], [UserRole::Administrator]];
+    }
+
+    public function test_services_enforce_team_limit_without_relying_on_form_requests(): void
+    {
+        $owner = $this->user('Owner');
+        $details = $this->details($owner);
+        $ids = [];
+        foreach (['Alice', 'Bob', 'Carol', 'David'] as $name) {
+            $coach = $this->user($name);
+            $coach->specialties()->attach($details['specialty_id']);
+            $ids[] = $coach->id;
+        }
+        $course = app(CourseCreationService::class)->create($owner, $details);
+        foreach ([
+            fn () => app(CourseCreationService::class)->create($owner, [...$details, 'additional_coach_ids' => $ids]),
+            fn () => app(CourseUpdateService::class)->update($owner, $course, ['additional_coach_ids' => $ids]),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('A course accepted a fifth teaching member.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('additional_coach_ids', $exception->errors());
+            }
+        }
+        $this->assertDatabaseCount('courses', 1);
+        $this->assertDatabaseCount('course_coach', 0);
+        $this->assertSame($owner->id, $course->fresh()->coach_id);
+    }
+
+    public function test_oversized_legacy_teams_are_not_silently_truncated_and_can_be_reduced(): void
+    {
+        $owner = $this->user('Owner');
+        $details = $this->details($owner);
+        $course = app(CourseCreationService::class)->create($owner, $details);
+        $ids = [];
+        foreach (['Alice', 'Bob', 'Carol', 'David'] as $name) {
+            $coach = $this->user($name);
+            $coach->specialties()->attach($details['specialty_id']);
+            $ids[] = $coach->id;
+        }
+        $course->additionalCoaches()->attach($ids);
+        $this->actingAs($owner)->getJson('/api/v1/courses/'.$course->id)->assertOk()->assertJsonCount(4, 'data.additional_coaches');
+        $this->patchJson('/api/v1/courses/'.$course->id, ['level' => 'expert'])
+            ->assertUnprocessable()->assertJsonValidationErrors('additional_coach_ids');
+        $this->assertDatabaseCount('course_coach', 4);
+        $this->patchJson('/api/v1/courses/'.$course->id, ['additional_coach_ids' => array_slice($ids, 0, 3)])
+            ->assertOk()->assertJsonCount(3, 'data.additional_coaches');
+        $this->assertDatabaseCount('course_coach', 3);
     }
 
     public function test_coach_creates_a_course_with_other_coaches_of_the_same_specialty(): void

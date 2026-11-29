@@ -134,6 +134,7 @@ it('blocks the form during submission and announces success after resetting it',
   expect(createCourse).toHaveBeenCalledWith(
     expect.objectContaining({ level: 'expert' }),
     null,
+    null,
   )
 
   await act(async () => {

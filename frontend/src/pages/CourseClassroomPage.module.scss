@@ -1,0 +1,98 @@
+@use '../styles/mixins';
+
+.page,
+.header {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.page {
+  width: 100%;
+}
+
+.header {
+  overflow-wrap: anywhere;
+}
+
+.outline {
+  display: grid;
+  align-items: start;
+  gap: var(--space-6);
+  min-width: 0;
+
+  @include mixins.desktop {
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  }
+}
+
+.panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.items {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemButton {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.unitItem {
+  display: block;
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.outlineItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+
+  > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.removeButton {
+  padding-inline: var(--space-3);
+}
+
+.itemHint {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}

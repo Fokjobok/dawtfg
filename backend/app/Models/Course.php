@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Course extends Model
 {
+    public const MAX_ADDITIONAL_COACHES = 3;
+
     public function scopeManagedBy(Builder $query, User $actor): Builder
     {
         if ($actor->role === UserRole::Administrator) {
@@ -52,6 +54,11 @@ class Course extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    public function topics(): HasMany
+    {
+        return $this->hasMany(CourseTopic::class);
     }
 
     protected function casts(): array

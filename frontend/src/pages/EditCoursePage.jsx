@@ -13,6 +13,11 @@ export default function EditCoursePage() {
 function CourseLevelEditor({ courseId }) {
   const [course, setCourse] = useState(null)
   const [level, setLevel] = useState('')
+
+  const [cover, setCover] = useState(null)
+  const [banner, setBanner] = useState(null)
+  const [removeBanner, setRemoveBanner] = useState(false)
+
   const [loadError, setLoadError] = useState(false)
   const [saveStatus, setSaveStatus] = useState('idle')
   const [errors, setErrors] = useState({})
@@ -44,16 +49,53 @@ function CourseLevelEditor({ courseId }) {
 
     if (saving) return
 
-    setSaveStatus('saving')
+    const formElement = event.currentTarget
+
     setErrors({})
     setMessage('')
 
+    const fileErrors = {}
+
+    if (cover && cover.size > 2 * 1024 * 1024) {
+      fileErrors.cover = ['La portada no puede superar los 2 MB.']
+    }
+
+    if (banner && banner.size > 2 * 1024 * 1024) {
+      fileErrors.banner = ['El banner no puede superar los 2 MB.']
+    }
+
+    if (Object.keys(fileErrors).length > 0) {
+      setErrors(fileErrors)
+      setMessage('Revisa las imágenes del curso.')
+      setSaveStatus('error')
+      return
+    }
+
+    setSaveStatus('saving')
+
     try {
-      const updated = await updateCourse(courseId, { level })
+      const updated = await updateCourse(
+        courseId,
+        {
+          level,
+          ...(removeBanner ? { remove_banner: true } : {}),
+        },
+        cover,
+        banner,
+      )
 
       setCourse(updated)
       setLevel(updated.level ?? '')
-      setMessage('Nivel del curso actualizado.')
+      setCover(null)
+      setBanner(null)
+      setRemoveBanner(false)
+
+      for (const field of ['cover', 'banner']) {
+        const input = formElement.elements.namedItem(field)
+        if (input) input.value = ''
+      }
+
+      setMessage('Curso actualizado.')
       setSaveStatus('success')
     } catch (error) {
       setErrors(error.errors ?? {})
@@ -85,7 +127,7 @@ function CourseLevelEditor({ courseId }) {
 
       <form onSubmit={handleSubmit} aria-busy={saving}>
         <fieldset disabled={saving}>
-          <legend>Clasificación del curso</legend>
+          <legend>Clasificación y banner del curso</legend>
 
           <FormField
             as="select"
@@ -102,6 +144,57 @@ function CourseLevelEditor({ courseId }) {
             <option value="advanced">Avanzado</option>
             <option value="expert">Experto</option>
           </FormField>
+
+          <FormField
+            id="edit-course-cover"
+            name="cover"
+            label="Portada del catálogo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => setCover(event.target.files?.[0] ?? null)}
+            errors={errors.cover}
+            hint="Imagen exterior. Recomendada en proporción 2:1. JPG, PNG o WebP; máximo 2 MB y 4096 × 2048 píxeles."
+          />
+
+          {course.banner_url && (
+            <FormField
+              as="select"
+              id="edit-banner-action"
+              label="Banner actual"
+              value={removeBanner ? 'remove' : 'keep'}
+              onChange={(event) => {
+                const removing = event.target.value === 'remove'
+                setRemoveBanner(removing)
+
+                if (removing) {
+                  setBanner(null)
+
+                  const input =
+                    event.currentTarget.form.elements.namedItem('banner')
+                  if (input) input.value = ''
+                }
+              }}
+              errors={errors.remove_banner}
+            >
+              <option value="keep">Conservar el actual</option>
+              <option value="remove">Retirar el banner</option>
+            </FormField>
+          )}
+
+          <FormField
+            key={course.banner_url ?? 'no-banner'}
+            id="edit-course-banner"
+            name="banner"
+            label={course.banner_url ? 'Sustituir banner' : 'Añadir banner'}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(event) => {
+              setBanner(event.target.files?.[0] ?? null)
+              setRemoveBanner(false)
+            }}
+            errors={errors.banner}
+            hint="Opcional. Proporción 21:9, por ejemplo 2100 × 900. JPG, PNG o WebP; máximo 2 MB y 4096 × 2048 píxeles."
+          />
 
           {message && (
             <p role={saveStatus === 'error' ? 'alert' : 'status'}>{message}</p>

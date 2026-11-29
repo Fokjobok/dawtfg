@@ -17,9 +17,10 @@ class CourseCreationService
     public function create(User $actor, array $attributes): Course
     {
         $coverPath = null;
+        $bannerPath = null;
 
         try {
-            return DB::transaction(function () use ($actor, $attributes, &$coverPath): Course {
+            return DB::transaction(function () use ($actor, $attributes, &$coverPath, &$bannerPath): Course {
                 $ownerId = (int) ($attributes['coach_id'] ?? $actor->id);
                 $additionalIds = array_map('intval', $attributes['additional_coach_ids'] ?? []);
                 // Lock every participating user in the same order, shared with admin edits.
@@ -27,6 +28,9 @@ class CourseCreationService
                 $creator = $coaches->get($actor->id);
                 abort_unless($creator, 403);
                 Gate::forUser($creator)->authorize('create', Course::class);
+                if (count($additionalIds) > Course::MAX_ADDITIONAL_COACHES) {
+                    throw ValidationException::withMessages(['additional_coach_ids' => ['El curso admite un responsable y un máximo de tres Coaches colaboradores.']]);
+                }
 
                 $coaches->load(['specialties' => fn ($query) => $query->whereKey($attributes['specialty_id'])]);
                 if ($creator->role === UserRole::Coach && $creator->specialties->isEmpty()) {
@@ -58,6 +62,13 @@ class CourseCreationService
                     }
                 }
 
+                if (isset($attributes['banner'])) {
+                    $bannerPath = $attributes['banner']->store('courses/banners', 'local');
+                    if (! is_string($bannerPath) || $bannerPath === '') {
+                        throw new RuntimeException('Unable to store the course banner.');
+                    }
+                }
+
                 $course = new Course;
                 $course->title = $attributes['title'];
                 $course->description = $attributes['description'];
@@ -67,20 +78,25 @@ class CourseCreationService
                 $course->status = $attributes['status'] ?? 'draft';
                 $course->level = $attributes['level'] ?? null;
                 $course->cover_path = $coverPath;
-                $course->save();
+                $course->banner_path = $bannerPath;
+                if (! $course->save()) {
+                    throw new RuntimeException('Unable to create the course.');
+                }
                 $course->additionalCoaches()->sync($additionalIds);
 
                 return $course->load(['additionalCoaches' => fn ($query) => $query->orderBy('users.name')->orderBy('users.id')]);
             });
         } catch (Throwable $exception) {
             // Filesystem writes do not roll back with the database transaction.
-            if (is_string($coverPath) && $coverPath !== '') {
-                try {
-                    if (! Storage::disk('local')->delete($coverPath)) {
-                        report(new RuntimeException('Unable to clean up a failed course cover upload.'));
+            foreach (['cover' => $coverPath, 'banner' => $bannerPath] as $kind => $path) {
+                if (is_string($path) && $path !== '') {
+                    try {
+                        if (! Storage::disk('local')->delete($path)) {
+                            report(new RuntimeException("Unable to clean up a failed course {$kind} upload."));
+                        }
+                    } catch (Throwable $cleanupException) {
+                        report($cleanupException);
                     }
-                } catch (Throwable $cleanupException) {
-                    report($cleanupException);
                 }
             }
 

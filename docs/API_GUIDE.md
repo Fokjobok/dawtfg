@@ -1,5 +1,42 @@
 # Convenciones de la API
 
+## Aula y estructura del temario
+
+Terminología de interfaz acordada el 28 de noviembre: Curso → Unidades → Apartados → Contenidos. Se conservan rutas/modelos técnicos para no cambiar datos o clientes: `topics`/CourseTopic representan las unidades didácticas y sus `units`/CourseUnit representan los apartados; `units_count` cuenta apartados. DELETE ya está implementado para ambos niveles: unidad con apartados devuelve 409 y los apartados actuales aún no contienen material educativo. La interfaz solo ofrecerá borrado al responsable/Administrator, con confirmación, y recargará listas/recuentos tras cada operación.
+
+GET/HEAD `/api/v1/courses/{course}/classroom` requiere sesión web y devuelve `data` con id, título, estado y capacidades `can_manage`/`can_delete_outline`. Responsable, colaboradores actuales y Administrator pueden entrar también en borradores. Una cuenta con inscripción propia puede leer si el curso sigue en el catálogo público; la inscripción conserva ese acceso tras cambiar de rol, sin conceder gestión. Baja o retirada del catálogo revoca ese acceso. Un lector autenticado ajeno obtiene 404, igual que para un curso inexistente; un visitante obtiene 401. Todas las respuestas de aula/temario son privadas y no almacenables.
+
+| Recurso | Métodos | Uso |
+| --- | --- | --- |
+| `/courses/{course}/topics` | GET/HEAD, POST | Lista paginada de temas o creación |
+| `/courses/{course}/topics/{topic}` | PATCH, DELETE | Renombrar/reordenar un tema o borrarlo vacío |
+| `/courses/{course}/topics/{topic}/units` | GET/HEAD, POST | Lista paginada de unidades de un tema o creación |
+| `/courses/{course}/topics/{topic}/units/{unit}` | PATCH, DELETE | Renombrar/reordenar una unidad o borrarla vacía |
+
+Las rutas de la tabla llevan el prefijo `/api/v1`. Listados con page >= 1, per_page entre 1 y 100, predeterminado 20; orden por position/ID. Tema: id/title/position/units_count; unidad: id/title/position. Creación recibe title obligatorio (hasta 150 caracteres) y position opcional (por defecto añade al final). PATCH requiere title o position; la posición debe estar dentro del número de hermanos actual, o hasta número + 1 al crear. Se desplazan los demás elementos y se renumeran consecutivamente tras borrar, sin cambiar IDs. Repetir título/posición sin cambios conserva fechas. No se acepta reasignar padres mediante id/course_id/course_topic_id en el cuerpo; el binding y el servicio comprueban los padres de la ruta.
+
+Crear/editar/ordenar requiere responsable, colaborador o Administrator. Borrar requiere responsable o Administrator y contenedor vacío; un tema con unidades devuelve 409. En esta entrega las unidades solo contienen título y posición: no existen aún lecciones/materiales, por lo que están vacías. Antes de incorporar contenido educativo se debe ampliar obligatoriamente la comprobación de unidad vacía y conservar las restricciones de autoría de lecciones/materiales. El borrado del curso conserva su autorización previa y elimina el temario por FK.
+
+Las mutaciones requieren CSRF, revalidan rol/equipo actual bajo bloqueo usuario → curso y no confían en capacidades del cliente. POST devuelve 201, PATCH 200 y DELETE 204; 403 sin permiso de gestión, 404 para un recurso de otro padre, 419 por CSRF y 422 por datos o posiciones inválidos. Temas y unidades son contenedores reales de organización; no se simulan lecciones, cuestionarios o progreso. Vista pública previa del temario y contenido de las unidades quedan para entregas posteriores.
+
+## Ficha pública del curso
+
+El equipo docente admite un único responsable y hasta tres colaboradores (cuatro Coaches en total). Creación y edición validan el máximo en `additional_coach_ids`, también mediante multipart, y los servicios revalidan la composición efectiva bajo los bloqueos existentes. El responsable no se incluye en esa lista ni puede ser sustituido por un colaborador. Equipos anteriores mayores siguen siendo legibles, sin recorte o bajas automáticas; para editarlos se debe enviar una lista reducida válida. No cambia la autorización de los miembros existentes ni se añade una migración.
+
+La validación del banner admite una tolerancia relativa de ±0,5 % respecto a 21:9 en la razón ancho/alto, para aceptar pequeños redondeos de píxeles (por ejemplo, 1916×821 y 1914×822). Conserva máximos de 4096×2048 y 2048 KiB, formatos permitidos y permisos. La imagen no se deforma ni se modifica: la ficha usa contain. Un error de dimensiones indica ahora la proporción, tolerancia y máximos.
+
+El detalle incorpora `banner_url` nullable, independiente de `cover_url`. Si no existe banner, el cliente puede mostrar la portada como alternativa; la API no copia ni transforma archivos. Las tarjetas del catálogo conservan su DTO sin banner.
+
+POST `/courses` y actualización multipart de `/courses/{course}` admiten `banner` opcional JPG/JPEG, PNG o WebP, máximo 2048 KiB y máximos de 4096 píxeles de ancho/2048 de alto, con proporción 21:9. Tamaños recomendados: 2100×900 o 2800×1200. No se reescala ni recorta la imagen en servidor. La creación y la consulta privada/gestión también devuelven `banner_url`. En edición, omitir `banner` lo conserva y `remove_banner=true` lo retira; no combinar retirada y archivo. La retirada es independiente de `remove_cover`; las rutas internas no son editables. Multipart de edición usa POST con `_method=PATCH` y CSRF, como la portada.
+
+GET/HEAD `/api/v1/courses/{course}/banner` aplica los mismos permisos que la portada: público si el curso cumple el catálogo; si no, solo Administrator y docentes actuales. 401 sin sesión o 403 sin permiso cuando no es público; 404 si falta curso/banner/archivo. MIME real, `nosniff`, CSP restrictiva y `no-store, private`; HEAD sin cuerpo. La URL añade versión `v` al reemplazar el archivo, sin revelar su ruta. Se almacena con nombre generado en `storage/app/private/courses/banners`; originales eliminados solo después de confirmar el cambio, archivos nuevos limpiados si falla la transacción. El borrado del curso limpia portada y banner por separado; un fallo de limpieza registrado no falsea el borrado confirmado. No se promete atomicidad entre disco y base ante una caída abrupta.
+
+GET/HEAD `/api/v1/catalog/courses/{course}` consulta un curso concreto sin sesión, con la misma visibilidad que GET `/courses`. Responde 404 si no existe, es borrador o ha perdido las asignaciones requeridas, también para cuentas docentes y administradores. No modifica el GET privado `/courses/{course}` utilizado al editar.
+
+Devuelve `data` con los campos públicos del catálogo, descripción completa, `category` (id/nombre o null) y `additional_coaches` (id/nombre/avatar_url y medallas permitidas). Los colaboradores se ordenan por nombre/ID y deben conservar rol Coach y pertenencia a la especialidad. Responsable y colaboradores respetan la privacidad global/de medallas y solo muestran las de la especialidad del curso; avatar y nombre siguen públicos. No entrega correos, biografías, rutas internas, capacidades de gestión o inscripciones. Respuesta no almacenable; HEAD sin cuerpo.
+
+La ficha React usa `/courses/:courseId`. La consulta de inscripción propia, alta gratuita y baja reutilizan los endpoints existentes y sus permisos; no se mezcla ese estado privado con este DTO público. El aula y los contenedores del temario se consultan mediante las rutas privadas descritas anteriormente. Las lecciones, cuestionarios y el progreso todavía no están implementados.
+
 El contrato vigente es [OpenAPI 3.1.1](../backend/openapi.json). Desde la raíz del repositorio, con Docker Compose iniciado, se puede consultar la API desde PowerShell.
 
 ```powershell

@@ -156,6 +156,13 @@ export default function ManageCoursesPage() {
                     <p>Estado: {STATUS_LABELS[course.status]}</p>
 
                     <Link
+                      to={`/courses/${course.id}/classroom`}
+                      aria-label={`Entrar al curso de ${course.title}`}
+                    >
+                      Entrar al curso
+                    </Link>
+
+                    <Link
                       to={`/courses/${course.id}/edit`}
                       aria-label={`Editar ${course.title}`}
                     >

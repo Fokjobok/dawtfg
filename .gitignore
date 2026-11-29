@@ -26,6 +26,9 @@ Thumbs.db
 
 # Local tooling and project documentation
 AGENTS.md
+AGENTS.override.md
+.agents/
+.codex/
 /docs/*
 !/docs/API_GUIDE.md
 !/docs/AUTHENTICATION.md

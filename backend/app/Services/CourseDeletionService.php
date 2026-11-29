@@ -14,7 +14,7 @@ class CourseDeletionService
 {
     public function delete(User $actor, Course $course): void
     {
-        $coverPath = DB::transaction(function () use ($actor, $course): ?string {
+        $paths = DB::transaction(function () use ($actor, $course): array {
             $snapshot = Course::findOrFail($course->id);
             // Keep the user-before-course lock order shared with course updates.
             $users = User::whereKey(array_filter([$actor->id, $snapshot->coach_id]))
@@ -24,23 +24,25 @@ class CourseDeletionService
             abort_unless($editor, 403);
             Gate::forUser($editor)->authorize('delete', $current);
 
-            $path = $current->cover_path;
+            $paths = ['cover' => $current->cover_path, 'banner' => $current->banner_path];
             if (! $current->delete()) {
                 throw new RuntimeException('Unable to delete the course.');
             }
 
-            return $path;
+            return $paths;
         });
 
         // A failed database deletion must never remove the original image.
-        if (is_string($coverPath) && $coverPath !== '') {
-            try {
-                if (! Storage::disk('local')->delete($coverPath)) {
-                    report(new RuntimeException('Unable to clean up a deleted course cover.'));
+        foreach ($paths as $kind => $path) {
+            if (is_string($path) && $path !== '') {
+                try {
+                    if (! Storage::disk('local')->delete($path)) {
+                        report(new RuntimeException("Unable to clean up a deleted course {$kind}."));
+                    }
+                } catch (Throwable $exception) {
+                    // The database deletion is already confirmed; report the orphan for cleanup.
+                    report($exception);
                 }
-            } catch (Throwable $exception) {
-                // The database deletion is already confirmed; report the orphan for cleanup.
-                report($exception);
             }
         }
     }

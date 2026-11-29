@@ -1,7 +1,7 @@
 import { apiRequest } from './api.js'
 import { prepareCsrf } from './auth.js'
 
-export async function createCourse(details, cover = null) {
+export async function createCourse(details, cover = null, banner = null) {
   const payload = new FormData()
 
   const fields = [
@@ -26,6 +26,10 @@ export async function createCourse(details, cover = null) {
 
   if (cover) {
     payload.append('cover', cover)
+  }
+
+  if (banner) {
+    payload.append('banner', banner)
   }
 
   await prepareCsrf()
@@ -66,14 +70,43 @@ export async function getCourse(courseId) {
   return response.data
 }
 
-export async function updateCourse(courseId, details) {
+export async function updateCourse(
+  courseId,
+  details,
+  cover = null,
+  banner = null,
+) {
+  const hasFiles = Boolean(cover || banner)
+  let body = details
+
+  if (hasFiles) {
+    body = new FormData()
+    body.append('_method', 'PATCH')
+
+    if (cover) body.append('cover', cover)
+    if (banner) body.append('banner', banner)
+
+    for (const [field, value] of Object.entries(details)) {
+      if (value === undefined) continue
+
+      const serialized = Array.isArray(value)
+        ? JSON.stringify(value)
+        : typeof value === 'boolean'
+          ? String(Number(value))
+          : String(value ?? '')
+
+      body.append(field, serialized)
+    }
+  }
+
   await prepareCsrf()
 
   const response = await apiRequest(
     `/courses/${encodeURIComponent(courseId)}`,
     {
-      method: 'PATCH',
-      body: details,
+      method: hasFiles ? 'POST' : 'PATCH',
+      body,
+      signal: AbortSignal.timeout(30000),
     },
   )
 
@@ -90,4 +123,12 @@ export async function deleteCourse(courseId) {
   return apiRequest(`/courses/${encodeURIComponent(courseId)}`, {
     method: 'DELETE',
   })
+}
+
+export async function getPublicCourse(courseId) {
+  const response = await apiRequest(
+    `/catalog/courses/${encodeURIComponent(courseId)}`,
+  )
+
+  return response.data
 }

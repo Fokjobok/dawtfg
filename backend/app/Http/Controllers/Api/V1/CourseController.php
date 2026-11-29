@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ListManagedCoursesRequest;
 use App\Http\Requests\ListPublicCoursesRequest;
@@ -9,6 +10,7 @@ use App\Http\Requests\StoreCourseRequest;
 use App\Http\Requests\UpdateCourseRequest;
 use App\Http\Resources\CourseResource;
 use App\Http\Resources\ManagedCourseResource;
+use App\Http\Resources\PublicCourseDetailResource;
 use App\Http\Resources\PublicCourseResource;
 use App\Models\Course;
 use App\Services\CourseCreationService;
@@ -35,6 +37,25 @@ class CourseController extends Controller
             ->with(['specialty:id,name', 'coach:id,name,avatar_path,is_private,medals_is_private', 'coach.medals.specialty:id,name'])->orderByDesc('id')
             ->paginate($input['per_page'] ?? 20)->withQueryString())
             ->response()->header('Cache-Control', 'no-store');
+    }
+
+    public function publicShow(string $course): JsonResponse
+    {
+        // Resolve within the catalog scope, including for authenticated teaching staff.
+        $item = Course::publiclyVisible()->findOrFail($course);
+        $item->load([
+            'specialty.category',
+            'coach:id,name,avatar_path,is_private,medals_is_private',
+            'coach.medals.specialty:id,name',
+            'additionalCoaches' => fn ($coaches) => $coaches
+                ->select('users.id', 'users.name', 'avatar_path', 'is_private', 'medals_is_private')
+                ->where('role', UserRole::Coach->value)
+                ->whereHas('specialties', fn ($specialties) => $specialties->whereKey($item->specialty_id))
+                ->orderBy('users.name')->orderBy('users.id'),
+            'additionalCoaches.medals.specialty:id,name',
+        ]);
+
+        return (new PublicCourseDetailResource($item))->response()->header('Cache-Control', 'no-store');
     }
 
     public function store(StoreCourseRequest $request, CourseCreationService $courses): JsonResponse
@@ -84,6 +105,18 @@ class CourseController extends Controller
         abort_unless($course->cover_path && Storage::disk('local')->exists($course->cover_path), 404);
 
         return Storage::disk('local')->response($course->cover_path, null, [
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ], 'inline');
+    }
+
+    public function banner(Request $request, Course $course): StreamedResponse
+    {
+        abort_unless(Gate::allows('viewCover', $course), $request->user() ? 403 : 401);
+        abort_unless($course->banner_path && Storage::disk('local')->exists($course->banner_path), 404);
+
+        return Storage::disk('local')->response($course->banner_path, null, [
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox",
