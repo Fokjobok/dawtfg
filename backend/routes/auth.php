@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\CourseTopicController;
 use App\Http\Controllers\Api\V1\CourseUnitController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
+use App\Http\Controllers\Api\V1\LessonController;
 use App\Http\Controllers\Api\V1\MedalController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\RegisterController;
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Route;
 // The web group resolves SPA sessions even without Origin and protects mutations with CSRF.
 Route::prefix('api/v1')->group(function (): void {
     Route::middleware('auth:sanctum')->scopeBindings()->group(function (): void {
+        Route::get('courses/{course}/topics/{topic}/units/{unit}/lessons', [LessonController::class, 'index'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.lessons.index');
+        Route::post('courses/{course}/topics/{topic}/units/{unit}/lessons', [LessonController::class, 'store'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.lessons.store');
+        Route::get('courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}/images/{image}', [LessonController::class, 'image'])->whereNumber(['course', 'topic', 'unit', 'lesson', 'image'])->name('api.v1.lessons.images.show');
         Route::get('courses/{course}/classroom', CourseClassroomController::class)->whereNumber('course')->name('api.v1.courses.classroom');
         Route::get('courses/{course}/topics', [CourseTopicController::class, 'index'])->whereNumber('course')->name('api.v1.courses.topics.index');
         Route::post('courses/{course}/topics', [CourseTopicController::class, 'store'])->whereNumber('course')->name('api.v1.courses.topics.store');

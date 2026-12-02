@@ -96,3 +96,9 @@
   color: var(--color-muted);
   font-size: 0.875rem;
 }
+
+.itemActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

@@ -9,6 +9,7 @@
 }
 
 .card {
+  container: course-detail / inline-size;
   width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -78,7 +79,6 @@
   border-top: 1px solid var(--color-divider);
 
   @include mixins.desktop {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: var(--space-8);
   }
 }
@@ -87,10 +87,6 @@
   display: grid;
   gap: var(--space-8);
   min-width: 0;
-
-  @include mixins.desktop {
-    grid-column: span 2;
-  }
 }
 
 .section {
@@ -119,19 +115,37 @@
 }
 
 .collaborators {
-  @include mixins.desktop {
-    grid-column: 1 / -1;
-  }
+  grid-column: 1 / -1;
 }
 
 .collaboratorGrid {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
   width: 100%;
   min-width: 0;
+}
 
-  @include mixins.desktop {
+@container course-detail (min-width: 68rem) {
+  .body {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sections {
+    grid-column: span 2;
+  }
+
+  .collaborators {
+    grid-template-columns: subgrid;
+    column-gap: var(--space-8);
+
+    > h3 {
+      grid-column: 3;
+    }
+  }
+
+  .collaboratorGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 
     > :first-child:nth-last-child(1) {

@@ -11,86 +11,19 @@ export default function CoachCard({
   const visibleMedals = Math.max(1, Math.min(medals.length, maxVisible))
   const canScroll = medals.length > maxVisible
 
-  if (variant === 'course') {
-    const medals = coach.medals ?? []
-
-    return (
-      <article
-        className={`${styles.card} ${styles.courseCard} ${className}`}
-        aria-label={`Coach ${coach.name}`}
-      >
-        <Link
-          to={`/profiles/${coach.id}`}
-          className={`${styles.courseProfile} ${
-            !coach.avatar_url ? styles.withoutAvatar : ''
-          }`}
-        >
-          <div className={styles.identity}>
-            <span className={styles.role}>Coach</span>
-            <strong className={styles.name} title={coach.name}>
-              {coach.name}
-            </strong>
-          </div>
-
-          {coach.avatar_url && (
-            <img
-              className={styles.courseAvatar}
-              src={coach.avatar_url}
-              alt=""
-              width={112}
-              height={112}
-              loading="lazy"
-              decoding="async"
-            />
-          )}
-        </Link>
-
-        <div className={styles.courseMedalsSlot}>
-          {medals.length > 0 && (
-            <ul
-              className={styles.courseMedals}
-              style={{ '--visible-medals': visibleMedals }}
-              aria-label={`Medallas de ${coach.name}`}
-              tabIndex={canScroll ? 0 : undefined}
-            >
-              {medals.map((medal) => (
-                <li
-                  key={medal.id}
-                  className={styles.courseMedal}
-                  title={medal.name}
-                >
-                  {medal.image_url ? (
-                    <img
-                      src={medal.image_url}
-                      alt={medal.name}
-                      width={48}
-                      height={48}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : (
-                    <span>{medal.name}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </article>
-    )
-  }
-
   return (
     <article
       className={`${styles.card} ${
-        !coach.avatar_url ? styles.withoutAvatar : ''
-      } ${className}`}
+        variant === 'course' ? styles.courseCard : ''
+      } ${!coach.avatar_url ? styles.withoutAvatar : ''} ${className}`}
       aria-label={`Coach ${coach.name}`}
     >
       <Link to={`/profiles/${coach.id}`} className={styles.catalogProfile}>
         <div className={styles.identity}>
           <span className={styles.role}>Coach</span>
-          <strong className={styles.name}>{coach.name}</strong>
+          <strong className={styles.name} title={coach.name}>
+            {coach.name}
+          </strong>
         </div>
 
         {coach.avatar_url && (

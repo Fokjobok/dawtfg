@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\LessonImage;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,12 @@ class CourseDeletionService
             Gate::forUser($editor)->authorize('delete', $current);
 
             $paths = ['cover' => $current->cover_path, 'banner' => $current->banner_path];
+            // Read file paths before cascading lesson/image rows disappear.
+            $lessonPaths = LessonImage::whereHas('lesson.unit.topic', fn ($query) => $query->where('course_id', $current->id))
+                ->pluck('path', 'id');
+            foreach ($lessonPaths as $id => $path) {
+                $paths['lesson_image_'.$id] = $path;
+            }
             if (! $current->delete()) {
                 throw new RuntimeException('Unable to delete the course.');
             }

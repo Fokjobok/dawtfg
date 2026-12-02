@@ -4515,7 +4515,7 @@
         ],
         "operationId": "deleteCourseUnit",
         "summary": "Borrar apartado vacío",
-        "description": "Solo responsable actual o Administrator, con sesión/CSRF. En esta entrega las unidades solo tienen título y están vacías; no existen aún lecciones o materiales. Renumera las unidades del tema. Antes de incorporar contenido se debe ampliar la comprobación de unidad vacía. No borra recursos de otro padre. Terminología visible: topics son unidades didácticas y sus units son apartados; rutas/IDs técnicos se conservan.",
+        "description": "Solo responsable o Administrator y apartado vacío; devuelve 409 si contiene lecciones. Revalida permisos y padres bajo bloqueo usuario -> curso, con CSRF. No elimina contenido para vaciar el apartado.",
         "security": [
           {
             "sessionCookie": []
@@ -4572,6 +4572,482 @@
           },
           "419": {
             "$ref": "#/components/responses/SessionExpired"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}/units/{unit}/lessons": {
+      "get": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "listLessons",
+        "summary": "Consultar lecciones de un apartado",
+        "description": "Lectura privada con el mismo permiso que el aula: docentes/Administrator, incluidos borradores, o inscripción propia mientras el curso siga en catálogo. Visitante 401, lector autenticado ajeno 404. Lista paginada por posición/ID, con texto plano y vídeo normalizado. Creaciones son visibles inmediatamente a lectores autorizados; no hay estado de publicación independiente por lección.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonCollection"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "headLessons",
+        "summary": "Cabeceras de lecciones",
+        "description": "Lectura privada con el mismo permiso que el aula: docentes/Administrator, incluidos borradores, o inscripción propia mientras el curso siga en catálogo. Visitante 401, lector autenticado ajeno 404. Lista paginada por posición/ID, con texto plano y vídeo normalizado. Creaciones son visibles inmediatamente a lectores autorizados; no hay estado de publicación independiente por lección.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos autorizados; no-store/private."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada."
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "createLesson",
+        "summary": "Crear lección de texto o vídeo",
+        "description": "Responsable, colaboradores actuales o Administrator; sesión y CSRF. Autor desde sesión y posición añadida al final bajo bloqueo usuario -> curso; padres revalidados. Solo título y contenido real: texto plano o enlace HTTPS YouTube/Vimeo validado por host e ID. Sin consultas externas para generar el embed, sin archivos, edición, borrado o progreso en este bloque. Admite body_format plain/markdown y multipart con hasta tres imágenes privadas y descripción alternativa obligatoria. Debe haber texto, vídeo o imágenes.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreLessonInput"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreLessonMultipartInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Elemento creado; no-store/private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}/images/{image}": {
+      "get": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "getLessonImage",
+        "summary": "Consulta una imagen privada de una lección",
+        "description": "Sesión obligatoria. GET/HEAD revalidan el permiso del aula y todos los padres por scoped bindings; 401 visitante y 404 lector ajeno, inscripción no vigente o padres/archivo inexistentes. También en borradores para docentes/Administrator. Imagen inline con MIME real, nosniff, CSP restrictiva y no-store/private.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "lesson",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "image",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagen privada de lección.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store, private"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Curso/padres/archivo inexistentes o sin permiso vigente de aula."
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Cursos"
+        ],
+        "operationId": "headLessonImage",
+        "summary": "Consulta cabeceras de una imagen de lección",
+        "description": "Sesión obligatoria. GET/HEAD revalidan el permiso del aula y todos los padres por scoped bindings; 401 visitante y 404 lector ajeno, inscripción no vigente o padres/archivo inexistentes. También en borradores para docentes/Administrator. Imagen inline con MIME real, nosniff, CSP restrictiva y no-store/private.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "lesson",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "image",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagen privada de lección.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store, private"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Curso/padres/archivo inexistentes o sin permiso vigente de aula."
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -7000,7 +7476,8 @@
         "required": [
           "id",
           "title",
-          "position"
+          "position",
+          "lessons_count"
         ],
         "properties": {
           "id": {
@@ -7015,9 +7492,14 @@
           "position": {
             "type": "integer",
             "minimum": 1
+          },
+          "lessons_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Número real de lecciones del apartado. Un apartado con lecciones no puede borrarse."
           }
         },
-        "description": "Apartado de una unidad didáctica. Conserva el identificador técnico CourseUnit y las rutas units por compatibilidad. Todavía sin contenidos educativos."
+        "description": "Apartado de una unidad didáctica, con recuento real de lecciones. Conserva rutas units y CourseUnit por compatibilidad."
       },
       "CourseClassroom": {
         "type": "object",
@@ -7272,6 +7754,380 @@
           }
         },
         "description": "Al menos title o position. No mueve elementos entre cursos o temas."
+      },
+      "LessonVideo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "required": [
+          "provider",
+          "url",
+          "embed_url"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "youtube",
+              "vimeo"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Enlace HTTPS normalizado."
+          },
+          "embed_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL construida por el servidor, exclusivamente youtube-nocookie.com o player.vimeo.com; parámetros ajenos descartados."
+          }
+        }
+      },
+      "Lesson": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "body",
+          "position",
+          "author",
+          "video",
+          "body_format",
+          "images"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30000,
+            "description": "Texto literal o Markdown según body_format; nunca interpretar HTML sin escapar."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Orden de creación dentro del apartado; solo lectura en este bloque."
+          },
+          "author": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "video": {
+            "$ref": "#/components/schemas/LessonVideo"
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ]
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/LessonImage"
+            }
+          }
+        }
+      },
+      "LessonResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Lesson"
+          }
+        }
+      },
+      "LessonCollection": {
+        "type": "object",
+        "required": [
+          "data",
+          "links",
+          "meta",
+          "context"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lesson"
+            }
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "first": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "prev": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "next": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "meta": {
+            "type": "object",
+            "required": [
+              "current_page",
+              "last_page",
+              "per_page",
+              "total"
+            ],
+            "properties": {
+              "current_page": {
+                "type": "integer"
+              },
+              "last_page": {
+                "type": "integer"
+              },
+              "per_page": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          },
+          "context": {
+            "type": "object",
+            "required": [
+              "course",
+              "topic",
+              "unit",
+              "can_create"
+            ],
+            "properties": {
+              "course": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "topic": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "unit": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "can_create": {
+                "type": "boolean",
+                "description": "Capacidad informativa del cliente. El servidor revalida el rol y el equipo al crear."
+              }
+            }
+          }
+        }
+      },
+      "StoreLessonInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30000
+          },
+          "video_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "Enlace HTTPS reconocido de YouTube/Vimeo, sin HTML iframe."
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ],
+            "default": "plain",
+            "description": "Omitir conserva texto literal para clientes anteriores."
+          }
+        },
+        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso."
+      },
+      "LessonImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "alt",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "url": {
+            "type": "string",
+            "description": "Ruta privada relativa. Misma autorización del aula; sin ruta de almacenamiento."
+          }
+        }
+      },
+      "StoreLessonMultipartInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30000
+          },
+          "video_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "Enlace HTTPS reconocido de YouTube/Vimeo, sin HTML iframe."
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ],
+            "default": "plain",
+            "description": "Omitir conserva texto literal para clientes anteriores."
+          },
+          "images": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "Campos multipart images[0][file] e images[0][alt], índices consecutivos desde cero. JPG/PNG/WebP hasta 2048 KiB y máximos independientes 4096x2048, sin ratio obligatorio.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "alt"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "alt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                }
+              }
+            }
+          }
+        },
+        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso."
       }
     },
     "responses": {

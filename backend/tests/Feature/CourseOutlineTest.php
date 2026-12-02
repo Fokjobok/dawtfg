@@ -89,7 +89,7 @@ final class CourseOutlineTest extends TestCase
         $this->getJson($f['topics'].'?per_page=1&page=2')->assertOk()->assertJsonPath('meta.total', 2)
             ->assertJsonPath('data.0.title', 'Second topic')->assertJsonPath('data.0.position', 2)->assertJsonPath('data.0.units_count', 0);
         $this->getJson($f['units'].'?per_page=1')->assertOk()->assertJsonPath('meta.total', 2)
-            ->assertJsonPath('data.0', ['id' => $f['unit']->id, 'title' => 'First unit', 'position' => 1]);
+            ->assertJsonPath('data.0', ['id' => $f['unit']->id, 'title' => 'First unit', 'position' => 1, 'lessons_count' => 0]);
         foreach ([$f['base'].'/classroom', $f['topics'], $f['units']] as $path) {
             $this->head($path)->assertOk()->assertContent('');
         }
@@ -267,11 +267,17 @@ final class CourseOutlineTest extends TestCase
         $this->assertDatabaseCount('course_topics', 0);
         $this->assertDatabaseCount('course_units', 0);
         $other = $this->fixture();
+        $images = require database_path('migrations/2026_12_02_000002_add_lesson_images_and_body_format.php');
+        $images->down();
+        $lessons = require database_path('migrations/2026_12_02_000001_create_lessons_table.php');
+        $lessons->down();
         $migration = require database_path('migrations/2026_11_28_000001_create_course_outline_tables.php');
         $migration->down();
         $this->assertFalse(Schema::hasTable('course_units'));
         $this->assertDatabaseHas('courses', ['id' => $other['course']->id, 'title' => 'Course outline']);
         $migration->up();
+        $lessons->up();
+        $images->up();
         $this->assertTrue(Schema::hasTable('course_units'));
         $this->assertDatabaseHas('courses', ['id' => $other['course']->id]);
     }

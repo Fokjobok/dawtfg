@@ -67,3 +67,31 @@ export async function deleteCourseUnit(courseId, topicId, unitId) {
     { method: 'DELETE' },
   )
 }
+
+export async function updateCourseTopic(courseId, topicId, changes) {
+  await prepareCsrf()
+
+  const response = await apiRequest(
+    `${coursePath(courseId)}/topics/${encodeURIComponent(topicId)}`,
+    {
+      method: 'PATCH',
+      body: changes,
+    },
+  )
+
+  return response.data
+}
+
+export async function updateCourseUnit(courseId, topicId, unitId, changes) {
+  await prepareCsrf()
+
+  const response = await apiRequest(
+    `${unitsPath(courseId, topicId)}/${encodeURIComponent(unitId)}`,
+    {
+      method: 'PATCH',
+      body: changes,
+    },
+  )
+
+  return response.data
+}

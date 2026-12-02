@@ -21,7 +21,7 @@ class CourseUnitController extends Controller
     {
         $input = $request->validated();
 
-        return CourseUnitResource::collection($topic->units()->orderBy('position')->orderBy('id')
+        return CourseUnitResource::collection($topic->units()->withCount('lessons')->orderBy('position')->orderBy('id')
             ->paginate($input['per_page'] ?? 20)->withQueryString())->response()->header('Cache-Control', 'no-store, private');
     }
 

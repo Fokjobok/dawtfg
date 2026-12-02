@@ -61,8 +61,9 @@ class CourseOutlineService
     {
         $this->withinCourse($actor, $course, function ($current) use ($topic, $unit): void {
             $parent = $current->topics()->findOrFail($topic->id);
-            // Units contain only their title at this stage. Lesson deletion rules belong to the next delivery.
-            $this->remove($parent->units(), $parent->units()->findOrFail($unit->id));
+            $node = $parent->units()->findOrFail($unit->id);
+            abort_if($node->lessons()->exists(), 409, 'Solo se pueden borrar apartados vacíos, sin lecciones.');
+            $this->remove($parent->units(), $node);
         }, deleting: true);
     }
 

@@ -9,6 +9,7 @@ class CourseUnitResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return ['id' => $this->id, 'title' => $this->title, 'position' => $this->position];
+        return ['id' => $this->id, 'title' => $this->title, 'position' => $this->position,
+            'lessons_count' => $this->lessons_count ?? $this->lessons()->count()];
     }
 }

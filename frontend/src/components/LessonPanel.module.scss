@@ -1,0 +1,59 @@
+.panel,
+.lesson {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  padding: var(--space-6);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.lesson {
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.body {
+  white-space: pre-wrap;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.form {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--space-4);
+    padding: 0;
+    font-weight: 700;
+  }
+}

@@ -6,6 +6,8 @@ import FormField from '../components/FormField.jsx'
 import { useToasts } from '../components/ToastProvider.jsx'
 import NotFoundPage from './NotFoundPage.jsx'
 
+import LessonPanel from '../components/LessonPanel.jsx'
+
 import {
   OUTLINE_PAGE_SIZE,
   createCourseTopic,
@@ -15,6 +17,8 @@ import {
   getCourseUnits,
   deleteCourseTopic,
   deleteCourseUnit,
+  updateCourseTopic,
+  updateCourseUnit,
 } from '../services/courseOutline.js'
 
 import styles from './CourseClassroomPage.module.scss'
@@ -30,6 +34,9 @@ function Classroom({ courseId }) {
   const [retry, setRetry] = useState(0)
   const [topic, setTopic] = useState(null)
   const [outlineRevision, setOutlineRevision] = useState(0)
+  const [unit, setUnit] = useState(null)
+
+  const [lessonsRevision, setLessonsRevision] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -94,9 +101,20 @@ function Classroom({ courseId }) {
           canDelete={classroom.can_delete_outline}
           revision={outlineRevision}
           selectedId={topic?.id}
-          onSelect={setTopic}
+          onSelect={(selected) => {
+            setTopic(selected)
+            setUnit(null)
+          }}
           onRemoved={(id) => {
-            setTopic((current) => (current?.id === id ? null : current))
+            if (topic?.id === id) {
+              setTopic(null)
+              setUnit(null)
+            }
+          }}
+          onUpdated={(updated) => {
+            setTopic((current) =>
+              current?.id === updated.id ? { ...current, ...updated } : current,
+            )
           }}
         />
 
@@ -108,6 +126,19 @@ function Classroom({ courseId }) {
             canManage={classroom.can_manage}
             canDelete={classroom.can_delete_outline}
             onChanged={() => setOutlineRevision((value) => value + 1)}
+            selectedId={unit?.id}
+            onSelect={setUnit}
+            onRemoved={(id) => {
+              setUnit((current) => (current?.id === id ? null : current))
+            }}
+            onUpdated={(updated) => {
+              setUnit((current) =>
+                current?.id === updated.id
+                  ? { ...current, ...updated }
+                  : current,
+              )
+            }}
+            revision={lessonsRevision}
           />
         ) : (
           <section className={styles.panel}>
@@ -116,6 +147,16 @@ function Classroom({ courseId }) {
           </section>
         )}
       </div>
+
+      {topic && unit && (
+        <LessonPanel
+          key={`${topic.id}:${unit.id}`}
+          courseId={courseId}
+          topicId={topic.id}
+          unit={unit}
+          onCreated={() => setLessonsRevision((value) => value + 1)}
+        />
+      )}
     </section>
   )
 }
@@ -130,6 +171,7 @@ function OutlinePanel({
   onSelect,
   onChanged,
   onRemoved,
+  onUpdated,
 }) {
   const { notify } = useToasts()
 
@@ -140,15 +182,22 @@ function OutlinePanel({
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState({})
   const [deletingId, setDeletingId] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [position, setPosition] = useState('')
 
   const alive = useRef(false)
   const saving = useRef(false)
   const panelRef = useRef(null)
+  const formRef = useRef(null)
 
   const topicId = topic?.id
   const panelId = topicId ? 'units-panel' : 'topics-panel'
   const queryKey = `${page}:${reload}:${revision}`
   const current = result?.key === queryKey ? result : null
+  const locked = pending || editing !== null
+  const hasChanges =
+    editing !== null &&
+    (title.trim() !== editing.title || Number(position) !== editing.position)
 
   useEffect(() => {
     let active = true
@@ -183,29 +232,67 @@ function OutlinePanel({
     }
   }, [courseId, topicId, page, queryKey])
 
-  async function handleCreate(event) {
+  function resetForm() {
+    setEditing(null)
+    setTitle('')
+    setPosition('')
+    setErrors({})
+  }
+
+  function startEditing(item) {
+    if (!canManage || saving.current || editing !== null) return
+
+    setEditing(item)
+    setTitle(item.title)
+    setPosition(String(item.position))
+    setErrors({})
+
+    formRef.current?.elements.namedItem(`${panelId}-name`)?.focus()
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault()
 
     if (!canManage || saving.current || !title.trim()) return
+    if (editing && !hasChanges) return
 
     saving.current = true
     setPending(true)
     setErrors({})
 
     try {
-      const created = topicId
-        ? await createCourseUnit(courseId, topicId, title.trim())
-        : await createCourseTopic(courseId, title.trim())
+      let saved
+
+      if (editing) {
+        const changes = { title: title.trim(), position: Number(position) }
+
+        saved = topicId
+          ? await updateCourseUnit(courseId, topicId, editing.id, changes)
+          : await updateCourseTopic(courseId, editing.id, changes)
+      } else {
+        saved = topicId
+          ? await createCourseUnit(courseId, topicId, title.trim())
+          : await createCourseTopic(courseId, title.trim())
+      }
 
       if (!alive.current) return
 
-      setTitle('')
-      setPage(Math.ceil(created.position / OUTLINE_PAGE_SIZE))
-      setReload((value) => value + 1)
-      onSelect?.(created)
-      onChanged?.()
+      if (editing) {
+        onUpdated?.(saved)
+      } else {
+        onSelect?.(saved)
+        onChanged?.()
+      }
 
-      notify('success', topicId ? 'Apartado creado.' : 'Unidad creada.')
+      resetForm()
+      setPage(Math.ceil(saved.position / OUTLINE_PAGE_SIZE))
+      setReload((value) => value + 1)
+      panelRef.current?.focus({ preventScroll: true })
+
+      notify(
+        'success',
+        `${topicId ? 'Apartado' : 'Unidad'} ${editing ? 'actualizado' : 'creado'}.`,
+      )
     } catch (error) {
       if (!alive.current) return
 
@@ -213,7 +300,7 @@ function OutlinePanel({
       notify(
         'error',
         error.status === 422
-          ? 'Revisa el nombre introducido.'
+          ? 'Revisa el nombre y la posición.'
           : 'No se pudo guardar. Comprueba tu sesión e inténtalo de nuevo.',
       )
     } finally {
@@ -223,7 +310,12 @@ function OutlinePanel({
   }
 
   async function handleDelete(item) {
-    if (!canDelete || saving.current || (!topicId && item.units_count > 0)) {
+    if (
+      !canDelete ||
+      saving.current ||
+      editing !== null ||
+      (topicId ? item.lessons_count : item.units_count) > 0
+    ) {
       return
     }
 
@@ -289,6 +381,8 @@ function OutlinePanel({
 
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       className={styles.panel}
       aria-labelledby={`${panelId}-title`}
       aria-busy={!current || pending}
@@ -329,7 +423,7 @@ function OutlinePanel({
                       className={styles.itemButton}
                       variant={selectedId === item.id ? 'primary' : 'secondary'}
                       aria-pressed={selectedId === item.id}
-                      disabled={pending}
+                      disabled={locked}
                       onClick={() => onSelect(item)}
                     >
                       {item.position}. {item.title}
@@ -340,18 +434,39 @@ function OutlinePanel({
                     </span>
                   )}
 
-                  {canDelete && (
-                    <Button
-                      className={styles.removeButton}
-                      variant="secondary"
-                      disabled={pending || (!topicId && item.units_count > 0)}
-                      onClick={() => handleDelete(item)}
-                      aria-label={`Borrar ${
-                        topicId ? 'el apartado' : 'la unidad'
-                      } ${item.title}`}
-                    >
-                      {deletingId === item.id ? 'Borrando…' : 'Borrar'}
-                    </Button>
+                  {(canManage || canDelete) && (
+                    <div className={styles.itemActions}>
+                      {canManage && (
+                        <Button
+                          variant="secondary"
+                          disabled={locked}
+                          onClick={() => startEditing(item)}
+                          aria-label={`Editar ${
+                            topicId ? 'el apartado' : 'la unidad'
+                          } ${item.title}`}
+                        >
+                          Editar
+                        </Button>
+                      )}
+
+                      {canDelete && (
+                        <Button
+                          className={styles.removeButton}
+                          variant="secondary"
+                          disabled={
+                            locked ||
+                            (topicId ? item.lessons_count : item.units_count) >
+                              0
+                          }
+                          onClick={() => handleDelete(item)}
+                          aria-label={`Borrar ${
+                            topicId ? 'el apartado' : 'la unidad'
+                          } ${item.title}`}
+                        >
+                          {deletingId === item.id ? 'Borrando…' : 'Borrar'}
+                        </Button>
+                      )}
+                    </div>
                   )}
 
                   {canDelete && !topicId && item.units_count > 0 && (
@@ -370,12 +485,12 @@ function OutlinePanel({
             <nav
               className={styles.actions}
               aria-label={
-                topic ? 'Paginación de unidades' : 'Paginación de temas'
+                topic ? 'Paginación de apartados' : 'Paginación de unidades'
               }
             >
               <Button
                 variant="secondary"
-                disabled={pending || page <= 1}
+                disabled={locked || page <= 1}
                 onClick={() => setPage((value) => value - 1)}
               >
                 Anterior
@@ -387,7 +502,7 @@ function OutlinePanel({
 
               <Button
                 variant="secondary"
-                disabled={pending || page >= current.meta.last_page}
+                disabled={locked || page >= current.meta.last_page}
                 onClick={() => setPage((value) => value + 1)}
               >
                 Siguiente
@@ -398,7 +513,22 @@ function OutlinePanel({
       )}
 
       {canManage && (
-        <form className={styles.form} onSubmit={handleCreate}>
+        <form
+          ref={formRef}
+          className={styles.form}
+          onSubmit={handleSubmit}
+          aria-busy={pending}
+        >
+          <h3>
+            {editing
+              ? topic
+                ? 'Editar apartado'
+                : 'Editar unidad'
+              : topic
+                ? 'Crear apartado'
+                : 'Crear unidad'}
+          </h3>
+
           <FormField
             id={`${panelId}-name`}
             label={topic ? 'Nombre del apartado' : 'Nombre de la unidad'}
@@ -410,12 +540,55 @@ function OutlinePanel({
             required
           />
 
-          <Button
-            type="submit"
-            disabled={pending || !title.trim() || !current?.data}
-          >
-            {pending ? 'Guardando…' : topic ? 'Crear apartado' : 'Crear unidad'}
-          </Button>
+          {editing && (
+            <FormField
+              id={`${panelId}-position`}
+              label="Posición"
+              type="number"
+              value={position}
+              onChange={(event) => setPosition(event.target.value)}
+              errors={errors.position}
+              min={1}
+              max={current?.meta.total}
+              step={1}
+              hint="Posición dentro de toda la lista, incluyendo otras páginas."
+              disabled={pending}
+              required
+            />
+          )}
+
+          <div className={styles.actions}>
+            <Button
+              type="submit"
+              disabled={
+                pending ||
+                !title.trim() ||
+                !current?.data ||
+                (editing !== null && !hasChanges)
+              }
+            >
+              {pending
+                ? 'Guardando…'
+                : editing
+                  ? 'Guardar cambios'
+                  : topic
+                    ? 'Crear apartado'
+                    : 'Crear unidad'}
+            </Button>
+
+            {editing && (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  resetForm()
+                  panelRef.current?.focus({ preventScroll: true })
+                }}
+              >
+                Cancelar
+              </Button>
+            )}
+          </div>
         </form>
       )}
     </section>

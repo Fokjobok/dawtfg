@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import Button from '../components/Button.jsx'
 import FormField from '../components/FormField.jsx'
 import { getCourse, updateCourse } from '../services/courses.js'
+import { getSpecialtyCoaches } from '../services/specialities.js'
 
 export default function EditCoursePage() {
   const { courseId } = useParams()
@@ -23,6 +24,11 @@ function CourseLevelEditor({ courseId }) {
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
 
+  const [additionalCoachIds, setAdditionalCoachIds] = useState([])
+  const [coaches, setCoaches] = useState([])
+  const [coachesStatus, setCoachesStatus] = useState('idle')
+  const [coachesRetry, setCoachesRetry] = useState(0)
+
   const saving = saveStatus === 'saving'
 
   useEffect(() => {
@@ -34,6 +40,11 @@ function CourseLevelEditor({ courseId }) {
 
         setCourse(loaded)
         setLevel(loaded.level ?? '')
+
+        setAdditionalCoachIds(
+          loaded.additional_coaches.map((coach) => Number(coach.id)),
+        )
+        setCoachesStatus(loaded.specialty_id ? 'loading' : 'idle')
       })
       .catch(() => {
         if (active) setLoadError(true)
@@ -44,6 +55,98 @@ function CourseLevelEditor({ courseId }) {
     }
   }, [courseId])
 
+  const specialtyId = course?.specialty_id
+
+  useEffect(() => {
+    if (!specialtyId) return
+
+    let active = true
+
+    async function loadCoaches() {
+      try {
+        const items = []
+        let page = 1
+        let lastPage = 1
+
+        do {
+          const response = await getSpecialtyCoaches(specialtyId, page)
+
+          if (!active) return
+
+          items.push(...response.data)
+          lastPage = response.meta.last_page
+          page += 1
+        } while (page <= lastPage)
+
+        setCoaches(items)
+        setCoachesStatus('ready')
+      } catch {
+        if (active) setCoachesStatus('error')
+      }
+    }
+
+    loadCoaches()
+
+    return () => {
+      active = false
+    }
+  }, [specialtyId, coachesRetry])
+
+  const originalCoachIds = (course?.additional_coaches ?? []).map((coach) =>
+    Number(coach.id),
+  )
+
+  const collaboratorsChanged =
+    additionalCoachIds.length !== originalCoachIds.length ||
+    additionalCoachIds.some((id) => !originalCoachIds.includes(id))
+
+  const availableCoachIds = new Set(coaches.map((coach) => Number(coach.id)))
+
+  const coachOptions = Array.from(
+    new Map(
+      [...(course?.additional_coaches ?? []), ...coaches].map((coach) => [
+        Number(coach.id),
+        coach,
+      ]),
+    ).values(),
+  ).filter((coach) => Number(coach.id) !== Number(course?.coach_id))
+
+  const collaboratorErrors = Object.entries(errors)
+    .filter(
+      ([field]) =>
+        field === 'additional_coach_ids' ||
+        field.startsWith('additional_coach_ids.'),
+    )
+    .flatMap(([, messages]) => messages)
+
+  function handleCollaboratorsChange(event) {
+    const ids = Array.from(event.target.selectedOptions, (option) =>
+      Number(option.value),
+    )
+
+    if (ids.length > 3 && ids.length > additionalCoachIds.length) {
+      setErrors((current) => ({
+        ...current,
+        additional_coach_ids: [
+          'Puedes seleccionar un máximo de tres colaboradores.',
+        ],
+      }))
+      return
+    }
+
+    setAdditionalCoachIds(ids)
+
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([field]) =>
+            field !== 'additional_coach_ids' &&
+            !field.startsWith('additional_coach_ids.'),
+        ),
+      ),
+    )
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
 
@@ -53,6 +156,17 @@ function CourseLevelEditor({ courseId }) {
 
     setErrors({})
     setMessage('')
+
+    if (additionalCoachIds.length > 3) {
+      setErrors({
+        additional_coach_ids: [
+          'Reduce la selección a un máximo de tres colaboradores.',
+        ],
+      })
+      setMessage('Revisa el equipo docente.')
+      setSaveStatus('error')
+      return
+    }
 
     const fileErrors = {}
 
@@ -78,6 +192,9 @@ function CourseLevelEditor({ courseId }) {
         courseId,
         {
           level,
+          ...(collaboratorsChanged
+            ? { additional_coach_ids: additionalCoachIds }
+            : {}),
           ...(removeBanner ? { remove_banner: true } : {}),
         },
         cover,
@@ -86,6 +203,9 @@ function CourseLevelEditor({ courseId }) {
 
       setCourse(updated)
       setLevel(updated.level ?? '')
+      setAdditionalCoachIds(
+        updated.additional_coaches.map((coach) => Number(coach.id)),
+      )
       setCover(null)
       setBanner(null)
       setRemoveBanner(false)
@@ -127,7 +247,64 @@ function CourseLevelEditor({ courseId }) {
 
       <form onSubmit={handleSubmit} aria-busy={saving}>
         <fieldset disabled={saving}>
-          <legend>Clasificación y banner del curso</legend>
+          <legend>Equipo docente, clasificación e imágenes</legend>
+
+          <p>Responsable: {course.coach?.name ?? 'Sin asignar'}</p>
+
+          <FormField
+            as="select"
+            id="edit-course-collaborators"
+            label="Coaches colaboradores"
+            multiple
+            value={additionalCoachIds.map(String)}
+            onChange={handleCollaboratorsChange}
+            errors={collaboratorErrors}
+            disabled={coachesStatus !== 'ready'}
+            hint="Opcional. Máximo tres. Mantén Ctrl para seleccionar o desmarcar varios."
+          >
+            {coachOptions.map((coach) => {
+              const id = Number(coach.id)
+              const available = availableCoachIds.has(id)
+              const selected = additionalCoachIds.includes(id)
+
+              return (
+                <option
+                  key={id}
+                  value={String(id)}
+                  disabled={!available && !selected}
+                >
+                  {coach.name}
+                  {!available ? ' (revisar asignación)' : ''}
+                </option>
+              )
+            })}
+          </FormField>
+
+          {coachesStatus === 'loading' && (
+            <p role="status">Cargando Coaches de la especialidad…</p>
+          )}
+
+          {coachesStatus === 'error' && (
+            <div>
+              <p role="alert">No se pudieron cargar los Coaches disponibles.</p>
+
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCoachesStatus('loading')
+                  setCoachesRetry((value) => value + 1)
+                }}
+              >
+                Reintentar
+              </Button>
+            </div>
+          )}
+
+          {!course.specialty_id && (
+            <p>
+              El curso necesita una especialidad para seleccionar colaboradores.
+            </p>
+          )}
 
           <FormField
             as="select"

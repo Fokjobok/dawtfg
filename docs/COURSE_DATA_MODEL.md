@@ -8,13 +8,13 @@ Los nombres visibles cambian a **Unidades → Apartados** el 28 de noviembre. Po
 
 El temario se consulta paginado y solo desde el aula autorizada. Los servicios serializan mutaciones bajo bloqueo del usuario actor y curso, revalidan permisos y mantienen posiciones consecutivas (1…n). Los IDs no se renumeran. Las posiciones se validan en aplicación, sin afirmar una restricción SQL de unicidad o rango: el índice permite ordenar también por ID de forma determinista. El backend rechaza recursos de otro padre; no permite mover unidades entre temas ni temas entre cursos en esta entrega.
 
-Equipo docente/Administrator crean, renombran y ordenan. Solo responsable o Administrator borran contenedores vacíos: tema con unidades bloqueado con 409. Las unidades de esta primera entrega contienen únicamente su título; al añadir lecciones/materiales debe ampliarse el control de unidad vacía antes de habilitar su escritura. No se crean tablas vacías de actividades, intentos o progreso. Las FK cascade permiten retirar toda la estructura cuando se elimina un curso con la autorización vigente.
+Equipo docente/Administrator crean, renombran y ordenan. Solo responsable o Administrator borran contenedores vacíos: tema con unidades bloqueado con 409. Los apartados ya contienen lecciones y su borrado exige que no exista ninguna. No se crean tablas vacías de actividades, intentos o progreso. Las FK cascade permiten retirar toda la estructura cuando se elimina un curso con la autorización vigente.
 
 ## Ficha pública individual
 
 GET/HEAD `/api/v1/catalog/courses/{course}` reutiliza `Course::publiclyVisible()` y devuelve 404 para registros ausentes o fuera del catálogo, sin excepciones por rol. `PublicCourseDetailResource` amplía la representación pública con categoría superior nullable y colaboradores actuales ordenados, sin alterar el contrato de las tarjetas o la lectura privada de edición. Las identidades docentes reutilizan `PublicCoachResource`, incluidos avatar público y medallas de la especialidad sujetas a privacidad. No expone estado privado de inscripción ni permisos de gestión; no hay migraciones nuevas.
 
-La organización prevista para los contenidos es Curso → Unidad → Apartado → elementos ordenados de vídeo, lección multimedia o cuestionario. Práctica y examen compartirán sistema de preguntas con configuración distinta que se concretará al implementarlo. Los contenedores de unidad y apartado ya existen; todavía no hay tablas ni endpoints de contenidos educativos. La autorización para leer lecciones y los permisos de eliminación por autor se incorporarán con las entidades reales.
+La organización prevista para los contenidos es Curso → Unidad → Apartado → elementos ordenados de vídeo, lección multimedia o cuestionario. Práctica y examen compartirán sistema de preguntas con configuración distinta que se concretará al implementarlo. Los contenedores de unidad y apartado ya existen; las primeras lecciones ya disponen de tabla y creación/consulta privadas de texto y vídeo. La lectura comparte el permiso del aula; los permisos de edición y eliminación por autor se incorporarán con esas operaciones.
 
 El modelo organiza los cursos por especialidad y relaciona cada Coach con las materias que puede impartir. El esquema se reproduce mediante migraciones. La API permite crear cursos como borrador o publicado y consultar un catálogo público; React ofrece el formulario de creación y el catálogo de tarjetas en `/courses`.
 
@@ -61,6 +61,30 @@ erDiagram
     COURSES ||--o{ COURSE_COACH : course_id
     COURSES ||--o{ COURSE_TOPICS : course_id
     COURSE_TOPICS ||--o{ COURSE_UNITS : course_topic_id
+    COURSE_UNITS ||--o{ LESSONS : course_unit_id
+    USERS |o--o{ LESSONS : author_id
+    LESSONS ||--o{ LESSON_IMAGES : lesson_id
+    LESSON_IMAGES {
+        bigint id PK
+        bigint lesson_id FK
+        varchar path
+        varchar alt
+        integer position
+        timestamp created_at
+        timestamp updated_at
+    }
+    LESSONS {
+        bigint id PK
+        bigint course_unit_id FK
+        bigint author_id FK
+        varchar title
+        text body
+        varchar body_format
+        varchar video_url
+        integer position
+        timestamp created_at
+        timestamp updated_at
+    }
     COURSE_TOPICS {
         bigint id PK
         bigint course_id FK
@@ -155,7 +179,7 @@ PATCH `/api/v1/courses/{course}` requiere sesión y CSRF. Responsable, colaborad
 
 El editor Coach debe pertenecer a la especialidad de destino. El responsable y todos los colaboradores resultantes deben ser Coaches asignados a ella; el cambio de materia no altera automáticamente el equipo. Omitir una propiedad conserva su valor. Cuando se incluyen level, coach_id o specialty_id, no se admiten nulos o vacíos. Administrator puede corregir asignaciones heredadas incompletas enviando un equipo válido.
 
-CourseUpdateService bloquea por id ascendente a editor y docentes anteriores/nuevos antes de bloquear el curso. Revalida autorización, roles y pertenencia con los registros actuales. Si el equipo cambia entre la lectura inicial y el bloqueo, responde 409 para recargar; no añade bloqueo optimista de todos los campos ni promete detectar una edición previa de texto. El borrado de cursos tiene una autorización independiente. Las inscripciones se describen más abajo; lecciones y cobros siguen pendientes.
+CourseUpdateService bloquea por id ascendente a editor y docentes anteriores/nuevos antes de bloquear el curso. Revalida autorización, roles y pertenencia con los registros actuales. Si el equipo cambia entre la lectura inicial y el bloqueo, responde 409 para recargar; no añade bloqueo optimista de todos los campos ni promete detectar una edición previa de texto. El borrado de cursos tiene una autorización independiente. Las inscripciones y primeras lecciones se describen más abajo; los cobros siguen pendientes.
 
 ### Almacenamiento de la portada
 
@@ -169,7 +193,7 @@ GET/HEAD `/api/v1/courses/{course}/cover` permite lectura sin sesión cuando el 
 
 El archivo y la base de datos no comparten transacción: si falla la inserción tras almacenar la portada, se revierte la base y se elimina el archivo en el manejo de error. Un fallo excepcional de limpieza se registra para revisión, sin ocultar el error original. Una caída abrupta del proceso durante esa ventana aún puede dejar un archivo huérfano; no se afirma atomicidad distribuida. Los límites actuales del runtime comprobado son upload_max_filesize=2M, post_max_size=8M y Nginx 10m; los rechazos de infraestructura pueden ocurrir antes de la validación Laravel y no equivalen al error de campo 422.
 
-El Coach secundario no puede eliminar el curso. Para la futura fase de lecciones se mantiene la regla de poder eliminar solo sus propias lecciones y materiales. No hay todavía endpoints de lecciones o materiales y esta decisión no acredita esos permisos futuros implementados ni permite borrar contenido ajeno.
+El Coach secundario no puede eliminar el curso. Las lecciones ya permiten creación y consulta; la edición y eliminación siguen pendientes. Se mantiene la regla acordada de responsable/Administrator sobre todas las lecciones y colaboradores solo sobre las propias. Esta decisión no acredita esos permisos futuros implementados ni permite borrar contenido ajeno.
 
 En React se elige primero una especialidad, después su responsable y los colaboradores opcionales; al cambiar de especialidad se descartan las selecciones anteriores. Gratuito/de pago es un control de interfaz: el envío se normaliza a price=0 para gratuito y a un importe positivo para de pago. No se añade otro indicador de gratuidad a la base de datos. El formulario exige elegir un nivel y permite seleccionar el estado inicial y una portada opcional; envía FormData sin fijar Content-Type para que el navegador genere el boundary y muestra los errores por campo. La API conserva la posibilidad de omitir level para clientes anteriores. Tras guardar, se reinicia el formulario y se confirma el estado devuelto por el servidor.
 
@@ -259,3 +283,13 @@ specialty_categories agrupa los juegos o materias existentes (specialties), por 
 Categoría 1:N especialidades; especialidad 1:N cursos. El curso obtiene su categoría a través de su especialidad, sin duplicar category_id en courses ni alterar nivel/precio/permisos. Categorías nuevas no clasifican automáticamente especialidades anteriores. Las no clasificadas permanecen en catálogo y opciones sin filtro. Administrator crea categorías y clasifica/reclasifica o deja sin clasificar una especialidad; Coach conserva sus grupos y Student no recibe permisos de gestión.
 
 Migración aditiva con FK inline e índice: SQLite puede retirar category_id sin reconstruir specialties, que está referenciada por cursos; PostgreSQL acepta las mismas sentencias. La reversión elimina clasificación/categorías y conserva especialidades/cursos. Las pruebas históricas retiran/reponen primero esta dependencia al ensayar la estructura antigua. Sin seed, clasificación automática o borrado de definiciones por API en este bloque.
+
+## Primeras lecciones
+
+`lessons` pertenece a un apartado mediante course_unit_id (FK cascade) y conserva author_id nullable (FK users, nullOnDelete). El autor se toma de la sesión, sin autoasignación por el cuerpo; eliminar su cuenta conserva el material. title hasta 150 caracteres, body nullable, body_format plain/markdown, video_url normalizada nullable y position al final, con índice por apartado/posición/ID. El formato predeterminado plain conserva el texto de lecciones anteriores, sin reinterpretar sus asteriscos o almohadillas. Debe existir texto, vídeo o imagen, sin lecciones vacías. No se renumeran IDs ni se rellenan cursos existentes con ejemplos.
+
+Creación serializada mediante bloqueo de actor y curso, con revalidación de docencia y padres. Lectura privada por docencia o inscripción vigente y curso visible, según el aula. Apartados con lecciones no se borran; CourseUnitResource incorpora lessons_count con withCount en el listado. Solo creación/consulta por ahora: edición/borrado individual por autor y progreso siguen pendientes.
+
+Migración: [Crear lecciones](../backend/database/migrations/2026_12_02_000001_create_lessons_table.php). Las reversiones se comprueban únicamente en bases aisladas y en orden inverso de dependencias.
+
+`lesson_images` pertenece a lessons con FK cascade y posición única por lección. Guarda path privado, alt obligatorio hasta 180 caracteres y posición; la API ofrece id/alt/url con lectura privada anidada del aula. Hasta tres archivos por alta, JPG/PNG/WebP de 2048 KiB y 4096x2048 como máximos independientes. Sin carga remota desde Markdown o HTML. Fallo de creación revierte filas y limpia archivos; borrado autorizado del curso recoge rutas antes del cascade y limpia después del commit. No hay endpoint genérico de almacenamiento público. Migración aditiva: [Imágenes y formato](../backend/database/migrations/2026_12_02_000002_add_lesson_images_and_body_format.php), con reversión comprobada sin alterar el texto anterior.
