@@ -268,6 +268,8 @@ final class CourseOutlineTest extends TestCase
         $this->assertDatabaseCount('course_units', 0);
         $other = $this->fixture();
         $images = require database_path('migrations/2026_12_02_000002_add_lesson_images_and_body_format.php');
+        $blocks = require database_path('migrations/2026_12_03_000001_add_content_blocks_to_lessons.php');
+        $blocks->down();
         $images->down();
         $lessons = require database_path('migrations/2026_12_02_000001_create_lessons_table.php');
         $lessons->down();
@@ -278,6 +280,7 @@ final class CourseOutlineTest extends TestCase
         $migration->up();
         $lessons->up();
         $images->up();
+        $blocks->up();
         $this->assertTrue(Schema::hasTable('course_units'));
         $this->assertDatabaseHas('courses', ['id' => $other['course']->id]);
     }

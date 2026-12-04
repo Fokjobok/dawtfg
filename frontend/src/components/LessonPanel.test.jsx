@@ -5,10 +5,16 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import LessonPanel from './LessonPanel.jsx'
-import { createLesson, getLessons } from '../services/lessons.js'
+import {
+  createLesson,
+  deleteLesson,
+  getLessons,
+  updateLesson,
+} from '../services/lessons.js'
 
 const { notify } = vi.hoisted(() => ({ notify: vi.fn() }))
 
@@ -16,6 +22,8 @@ vi.mock('./ToastProvider.jsx', () => ({ useToasts: () => ({ notify }) }))
 vi.mock('../services/lessons.js', () => ({
   getLessons: vi.fn(),
   createLesson: vi.fn(),
+  updateLesson: vi.fn(),
+  deleteLesson: vi.fn(),
 }))
 
 const lesson = {
@@ -33,7 +41,26 @@ const props = {
 }
 
 function response(data = [], canCreate = true) {
-  return { data, meta: { last_page: 1 }, context: { can_create: canCreate } }
+  return {
+    data: data.map((item) => ({
+      ...item,
+      blocks: item.blocks ?? [
+        ...(item.body
+          ? [
+              {
+                type: 'text',
+                body: item.body,
+                body_format: item.body_format ?? 'plain',
+              },
+            ]
+          : []),
+        ...(item.images ?? []).map((image) => ({ type: 'image', image })),
+        ...(item.video ? [{ type: 'video', video: item.video }] : []),
+      ],
+    })),
+    meta: { last_page: 1 },
+    context: { can_create: canCreate },
+  }
 }
 
 beforeEach(() => {
@@ -41,7 +68,10 @@ beforeEach(() => {
   getLessons.mockResolvedValue(response())
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 it('shows students literal text and video without creation controls', async () => {
   getLessons.mockResolvedValue(
@@ -65,7 +95,7 @@ it('shows students literal text and video without creation controls', async () =
   await screen.findByText('<script>example</script> **literal**')
   expect(container.querySelector('script')).toBeNull()
   expect(screen.queryByRole('form', { name: 'Crear lección' })).toBeNull()
-  expect(screen.getByTitle('Vídeo de Ángulos').getAttribute('src')).toBe(
+  expect(screen.getByTitle(/^Vídeo de Ángulos/).getAttribute('src')).toBe(
     'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE',
   )
   expect(
@@ -190,4 +220,124 @@ it('does not notify from a closed panel but refreshes the parent after an alread
 
   expect(onCreated).toHaveBeenCalledTimes(1)
   expect(notify).not.toHaveBeenCalled()
+})
+
+it('renders authorized actions and locks creation, sibling actions and pagination while editing', async () => {
+  const editable = {
+    ...lesson,
+    content_mode: 'legacy',
+    can_edit: true,
+    can_delete: true,
+    images: [],
+  }
+  getLessons.mockResolvedValue({
+    ...response([
+      editable,
+      { ...editable, id: 9, title: 'Cobertura', position: 2 },
+    ]),
+    meta: { last_page: 2 },
+  })
+  render(<LessonPanel {...props} />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Editar la lección Ángulos' }),
+  )
+
+  const creation = screen.getByRole('form', { name: 'Crear lección' })
+  expect(within(creation).getByLabelText('Título').matches(':disabled')).toBe(
+    true,
+  )
+  expect(
+    screen
+      .getByRole('button', { name: 'Editar la lección Cobertura' })
+      .matches(':disabled'),
+  ).toBe(true)
+  expect(
+    screen.getByRole('button', { name: 'Siguiente' }).matches(':disabled'),
+  ).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(within(creation).getByLabelText('Título').matches(':disabled')).toBe(
+    false,
+  )
+  expect(
+    screen
+      .getByRole('button', { name: 'Editar la lección Cobertura' })
+      .matches(':disabled'),
+  ).toBe(false)
+  expect(
+    screen.getByRole('button', { name: 'Siguiente' }).matches(':disabled'),
+  ).toBe(false)
+  expect(updateLesson).not.toHaveBeenCalled()
+  expect(deleteLesson).not.toHaveBeenCalled()
+})
+
+it('updates an authorized lesson and reloads the reader and parent count', async () => {
+  const editable = {
+    ...lesson,
+    content_mode: 'legacy',
+    can_edit: true,
+    can_delete: true,
+    images: [],
+  }
+  const updated = { ...editable, title: 'Ángulos revisados' }
+  getLessons.mockResolvedValue(response([editable]))
+  updateLesson.mockResolvedValue(updated)
+  const onCreated = vi.fn()
+  render(<LessonPanel {...props} onCreated={onCreated} />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Editar la lección Ángulos' }),
+  )
+  const editing = screen.getByRole('form', { name: 'Editar lección' })
+  fireEvent.change(within(editing).getByLabelText('Título'), {
+    target: { value: 'Ángulos revisados' },
+  })
+  getLessons.mockResolvedValue(response([updated]))
+  fireEvent.submit(editing)
+
+  await screen.findByRole('heading', { name: '1. Ángulos revisados' })
+  expect(updateLesson).toHaveBeenCalledWith('7', 11, 41, 8, {
+    title: 'Ángulos revisados',
+  })
+  expect(screen.queryByRole('form', { name: 'Editar lección' })).toBeNull()
+  expect(onCreated).toHaveBeenCalledTimes(1)
+  expect(getLessons).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(
+    screen.getByRole('heading', { name: 'Lecciones de Movimiento' })
+      .parentElement,
+  )
+})
+
+it('confirms authorized deletion and returns to a valid page when the last lesson disappears', async () => {
+  const editable = {
+    ...lesson,
+    content_mode: 'legacy',
+    can_edit: true,
+    can_delete: true,
+    images: [],
+  }
+  getLessons.mockImplementation((_course, _topic, _unit, page) =>
+    Promise.resolve({
+      ...response([editable]),
+      meta: { last_page: 2, current_page: page },
+    }),
+  )
+  deleteLesson.mockResolvedValue(null)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const onCreated = vi.fn()
+  render(<LessonPanel {...props} onCreated={onCreated} />)
+  await screen.findByRole('button', { name: 'Eliminar la lección Ángulos' })
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+  await waitFor(() =>
+    expect(getLessons).toHaveBeenLastCalledWith('7', 11, 41, 2),
+  )
+  await screen.findByRole('button', { name: 'Eliminar la lección Ángulos' })
+  getLessons.mockResolvedValue(response([]))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Eliminar la lección Ángulos' }),
+  )
+
+  await screen.findByText('Este apartado todavía no tiene lecciones.')
+  expect(deleteLesson).toHaveBeenCalledWith('7', 11, 41, 8)
+  expect(onCreated).toHaveBeenCalledTimes(1)
+  expect(getLessons).toHaveBeenLastCalledWith('7', 11, 41, 1)
+  expect(screen.queryByRole('button', { name: 'Siguiente' })).toBeNull()
 })

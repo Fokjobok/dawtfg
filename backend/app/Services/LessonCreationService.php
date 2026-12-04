@@ -8,6 +8,7 @@ use App\Models\CourseUnit;
 use App\Models\Lesson;
 use App\Models\LessonImage;
 use App\Models\User;
+use App\Support\LessonBlocks;
 use App\Support\VideoLink;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +39,11 @@ class LessonCreationService
                 if (count($images) > Lesson::MAX_IMAGES) {
                     throw ValidationException::withMessages(['images' => ['La lección admite un máximo de tres imágenes.']]);
                 }
-                if (blank($attributes['body'] ?? null) && $video === null && $images === []) {
+                $blocks = array_key_exists('blocks', $attributes) ? LessonBlocks::normalize($attributes['blocks'], count($images)) : null;
+                if ($blocks !== null && (filled($attributes['body'] ?? null) || filled($attributes['video_url'] ?? null) || array_key_exists('body_format', $attributes))) {
+                    throw ValidationException::withMessages(['blocks' => ['No combines bloques con los campos de texto o vídeo anteriores.']]);
+                }
+                if ($blocks === null && blank($attributes['body'] ?? null) && $video === null && $images === []) {
                     throw ValidationException::withMessages(['content' => ['Añade texto, un enlace de vídeo o una imagen a la lección.']]);
                 }
 
@@ -46,6 +51,7 @@ class LessonCreationService
                 $lesson->title = $attributes['title'];
                 $lesson->body = $attributes['body'] ?? null;
                 $lesson->body_format = $attributes['body_format'] ?? 'plain';
+                $lesson->content_blocks = $blocks;
                 $lesson->video_url = $video['url'] ?? null;
                 $lesson->position = $section->lessons()->count() + 1;
                 $lesson->author_id = $editor->id;
@@ -68,7 +74,7 @@ class LessonCreationService
                     }
                 }
 
-                return $lesson->load(['author:id,name', 'images', 'unit.topic']);
+                return $lesson->load(['author:id,name', 'images', 'unit.topic.course.additionalCoaches:id']);
             });
         } catch (Throwable $exception) {
             // Uploaded bytes do not participate in the database rollback.

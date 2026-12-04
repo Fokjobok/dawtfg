@@ -186,6 +186,8 @@ final class LessonCreationTest extends TestCase
             Lesson::flushEventListeners();
         }
         $images = require database_path('migrations/2026_12_02_000002_add_lesson_images_and_body_format.php');
+        $blocks = require database_path('migrations/2026_12_03_000001_add_content_blocks_to_lessons.php');
+        $blocks->down();
         $images->down();
         $migration = require database_path('migrations/2026_12_02_000001_create_lessons_table.php');
         $migration->down();
@@ -193,6 +195,7 @@ final class LessonCreationTest extends TestCase
         $this->assertDatabaseHas('course_units', ['id' => $f['unit']->id, 'title' => 'Section']);
         $migration->up();
         $images->up();
+        $blocks->up();
         $this->assertTrue(Schema::hasTable('lessons'));
     }
 }

@@ -20,6 +20,8 @@ Route::prefix('api/v1')->group(function (): void {
     Route::middleware('auth:sanctum')->scopeBindings()->group(function (): void {
         Route::get('courses/{course}/topics/{topic}/units/{unit}/lessons', [LessonController::class, 'index'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.lessons.index');
         Route::post('courses/{course}/topics/{topic}/units/{unit}/lessons', [LessonController::class, 'store'])->whereNumber(['course', 'topic', 'unit'])->name('api.v1.lessons.store');
+        Route::patch('courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}', [LessonController::class, 'update'])->whereNumber(['course', 'topic', 'unit', 'lesson'])->name('api.v1.lessons.update');
+        Route::delete('courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}', [LessonController::class, 'destroy'])->whereNumber(['course', 'topic', 'unit', 'lesson'])->name('api.v1.lessons.destroy');
         Route::get('courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}/images/{image}', [LessonController::class, 'image'])->whereNumber(['course', 'topic', 'unit', 'lesson', 'image'])->name('api.v1.lessons.images.show');
         Route::get('courses/{course}/classroom', CourseClassroomController::class)->whereNumber('course')->name('api.v1.courses.classroom');
         Route::get('courses/{course}/topics', [CourseTopicController::class, 'index'])->whereNumber('course')->name('api.v1.courses.topics.index');

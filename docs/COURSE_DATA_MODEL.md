@@ -80,6 +80,7 @@ erDiagram
         varchar title
         text body
         varchar body_format
+        json content_blocks
         varchar video_url
         integer position
         timestamp created_at
@@ -193,7 +194,7 @@ GET/HEAD `/api/v1/courses/{course}/cover` permite lectura sin sesión cuando el 
 
 El archivo y la base de datos no comparten transacción: si falla la inserción tras almacenar la portada, se revierte la base y se elimina el archivo en el manejo de error. Un fallo excepcional de limpieza se registra para revisión, sin ocultar el error original. Una caída abrupta del proceso durante esa ventana aún puede dejar un archivo huérfano; no se afirma atomicidad distribuida. Los límites actuales del runtime comprobado son upload_max_filesize=2M, post_max_size=8M y Nginx 10m; los rechazos de infraestructura pueden ocurrir antes de la validación Laravel y no equivalen al error de campo 422.
 
-El Coach secundario no puede eliminar el curso. Las lecciones ya permiten creación y consulta; la edición y eliminación siguen pendientes. Se mantiene la regla acordada de responsable/Administrator sobre todas las lecciones y colaboradores solo sobre las propias. Esta decisión no acredita esos permisos futuros implementados ni permite borrar contenido ajeno.
+El Coach secundario no puede eliminar el curso. Las lecciones permiten creación, consulta, edición y eliminación. Responsable actual/Administrator gestionan todas; colaboradores actuales solo editan/eliminan sus propias lecciones. LessonPolicy y LessonMutationService revalidan esa responsabilidad y autoría; el autor no se modifica al guardar.
 
 En React se elige primero una especialidad, después su responsable y los colaboradores opcionales; al cambiar de especialidad se descartan las selecciones anteriores. Gratuito/de pago es un control de interfaz: el envío se normaliza a price=0 para gratuito y a un importe positivo para de pago. No se añade otro indicador de gratuidad a la base de datos. El formulario exige elegir un nivel y permite seleccionar el estado inicial y una portada opcional; envía FormData sin fijar Content-Type para que el navegador genere el boundary y muestra los errores por campo. La API conserva la posibilidad de omitir level para clientes anteriores. Tras guardar, se reinicia el formulario y se confirma el estado devuelto por el servidor.
 
@@ -288,8 +289,18 @@ Migración aditiva con FK inline e índice: SQLite puede retirar category_id sin
 
 `lessons` pertenece a un apartado mediante course_unit_id (FK cascade) y conserva author_id nullable (FK users, nullOnDelete). El autor se toma de la sesión, sin autoasignación por el cuerpo; eliminar su cuenta conserva el material. title hasta 150 caracteres, body nullable, body_format plain/markdown, video_url normalizada nullable y position al final, con índice por apartado/posición/ID. El formato predeterminado plain conserva el texto de lecciones anteriores, sin reinterpretar sus asteriscos o almohadillas. Debe existir texto, vídeo o imagen, sin lecciones vacías. No se renumeran IDs ni se rellenan cursos existentes con ejemplos.
 
-Creación serializada mediante bloqueo de actor y curso, con revalidación de docencia y padres. Lectura privada por docencia o inscripción vigente y curso visible, según el aula. Apartados con lecciones no se borran; CourseUnitResource incorpora lessons_count con withCount en el listado. Solo creación/consulta por ahora: edición/borrado individual por autor y progreso siguen pendientes.
+Creación serializada mediante bloqueo de actor y curso, con revalidación de docencia y padres. Lectura privada por docencia o inscripción vigente y curso visible, según el aula. Apartados con lecciones no se borran; CourseUnitResource incorpora lessons_count con withCount en el listado. Edición/borrado individual disponibles según autoría/responsabilidad; progreso pendiente.
 
 Migración: [Crear lecciones](../backend/database/migrations/2026_12_02_000001_create_lessons_table.php). Las reversiones se comprueban únicamente en bases aisladas y en orden inverso de dependencias.
 
 `lesson_images` pertenece a lessons con FK cascade y posición única por lección. Guarda path privado, alt obligatorio hasta 180 caracteres y posición; la API ofrece id/alt/url con lectura privada anidada del aula. Hasta tres archivos por alta, JPG/PNG/WebP de 2048 KiB y 4096x2048 como máximos independientes. Sin carga remota desde Markdown o HTML. Fallo de creación revierte filas y limpia archivos; borrado autorizado del curso recoge rutas antes del cascade y limpia después del commit. No hay endpoint genérico de almacenamiento público. Migración aditiva: [Imágenes y formato](../backend/database/migrations/2026_12_02_000002_add_lesson_images_and_body_format.php), con reversión comprobada sin alterar el texto anterior.
+
+## Contenido intercalado de lecciones
+
+content_blocks JSON nullable guarda una secuencia tipada de texto/imagen/vídeo dentro de la lección. Los bloques forman un único documento que se crea de manera atómica y comparte autor/permisos; no tienen consultas, autoría o CRUD independientes que justifiquen otra tabla en esta entrega. Las imágenes sí conservan entidad/FK propia para sus archivos. Se permiten hasta 30 bloques, con 30000 caracteres totales de texto y los límites de imágenes anteriores. Cada referencia image_index se limita a los archivos de la misma alta; no se aceptan rutas, URLs de imagen o IDs ajenos. Los enlaces de vídeo se normalizan mediante VideoLink.
+
+Null distingue las lecciones anteriores, que no se convierten en la migración: LessonResource produce blocks al consultar con texto/formato original, imágenes y vídeo, sin cambiar datos o fechas. Un documento nuevo se guarda en content_blocks y los campos anteriores de texto/vídeo quedan vacíos. La posición dentro del array es su orden, sin renumerar IDs de lecciones. PATCH puede sustituir el documento completo; el editor guiado de bloques sigue pendiente.
+
+Migración aditiva: [Bloques de lección](../backend/database/migrations/2026_12_03_000001_add_content_blocks_to_lessons.php). Revertirla elimina los documentos nuevos de esa columna; las pruebas de reversión comprueban que conserva los campos anteriores. No ejecutar reversiones sobre datos reales para ensayar.
+
+Edición y eliminación no necesitan otra migración: autor/ID/padres se conservan; la autorización actual y autoría se comprueban bajo bloqueo actor -> curso. Al sustituir bloques, referencias image_id solo pueden pertenecer a la lección actual; image_index apunta a subidas nuevas. Se conserva el orden de los archivos retenidos y se añaden los nuevos al final; el orden de lectura sigue siendo el del documento. Imágenes no referenciadas se retiran y limpian tras confirmar; rollback conserva originales y limpia nuevas. Actualizaciones sin cambios no alteran fechas. DELETE recoge paths antes del cascade, ajusta posiciones de hermanos manteniendo IDs y limpia después del commit, registrando fallos sin falsear éxito.

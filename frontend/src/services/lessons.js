@@ -28,3 +28,37 @@ export async function createLesson(courseId, topicId, unitId, details) {
 
   return response.data
 }
+
+function lessonPath(courseId, topicId, unitId, lessonId) {
+  const course = encodeURIComponent(courseId)
+  const topic = encodeURIComponent(topicId)
+  const unit = encodeURIComponent(unitId)
+  const lesson = encodeURIComponent(lessonId)
+
+  return `/courses/${course}/topics/${topic}/units/${unit}/lessons/${lesson}`
+}
+
+export async function updateLesson(
+  courseId,
+  topicId,
+  unitId,
+  lessonId,
+  changes,
+) {
+  await prepareCsrf()
+
+  const response = await apiRequest(
+    lessonPath(courseId, topicId, unitId, lessonId),
+    { method: 'PATCH', body: changes },
+  )
+
+  return response.data
+}
+
+export async function deleteLesson(courseId, topicId, unitId, lessonId) {
+  await prepareCsrf()
+
+  return apiRequest(lessonPath(courseId, topicId, unitId, lessonId), {
+    method: 'DELETE',
+  })
+}

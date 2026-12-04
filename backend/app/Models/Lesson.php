@@ -27,6 +27,6 @@ class Lesson extends Model
 
     protected function casts(): array
     {
-        return ['position' => 'integer'];
+        return ['position' => 'integer', 'content_blocks' => 'array'];
     }
 }

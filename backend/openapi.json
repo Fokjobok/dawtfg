@@ -4586,7 +4586,7 @@
         ],
         "operationId": "listLessons",
         "summary": "Consultar lecciones de un apartado",
-        "description": "Lectura privada con el mismo permiso que el aula: docentes/Administrator, incluidos borradores, o inscripción propia mientras el curso siga en catálogo. Visitante 401, lector autenticado ajeno 404. Lista paginada por posición/ID, con texto plano y vídeo normalizado. Creaciones son visibles inmediatamente a lectores autorizados; no hay estado de publicación independiente por lección.",
+        "description": "Lectura privada con el mismo permiso que el aula: docentes/Administrator, incluidos borradores, o inscripción propia mientras el curso siga en catálogo. Visitante 401, lector autenticado ajeno 404. Lista paginada por posición/ID, con texto plano y vídeo normalizado. Creaciones son visibles inmediatamente a lectores autorizados; no hay estado de publicación independiente por lección. Cada lección añade blocks en orden de lectura, incluidos datos anteriores sin reescritura. Cada lección incluye can_edit/can_delete según autor y responsabilidad actual, y content_mode para conservar el formato al editar.",
         "security": [
           {
             "sessionCookie": []
@@ -4756,7 +4756,7 @@
         ],
         "operationId": "createLesson",
         "summary": "Crear lección de texto o vídeo",
-        "description": "Responsable, colaboradores actuales o Administrator; sesión y CSRF. Autor desde sesión y posición añadida al final bajo bloqueo usuario -> curso; padres revalidados. Solo título y contenido real: texto plano o enlace HTTPS YouTube/Vimeo validado por host e ID. Sin consultas externas para generar el embed, sin archivos, edición, borrado o progreso en este bloque. Admite body_format plain/markdown y multipart con hasta tres imágenes privadas y descripción alternativa obligatoria. Debe haber texto, vídeo o imágenes.",
+        "description": "Responsable, colaboradores actuales o Administrator; sesión y CSRF. Autor desde sesión y posición añadida al final bajo bloqueo usuario -> curso; padres revalidados. Solo título y contenido real: texto plano o enlace HTTPS YouTube/Vimeo validado por host e ID. Sin consultas externas para generar el embed, sin archivos, edición, borrado o progreso en este bloque. Admite body_format plain/markdown y multipart con hasta tres imágenes privadas y descripción alternativa obligatoria. Debe haber texto, vídeo o imágenes. blocks permite hasta 30 bloques ordenados y repetidos de texto/imagen/vídeo; máximo 30000 caracteres de texto entre todos. Multipart envía blocks como JSON y los archivos por images[i][file]/alt; no se aceptan rutas o URLs de imagen. PATCH/DELETE anidados disponibles con permisos por autor/responsabilidad.",
         "security": [
           {
             "sessionCookie": []
@@ -5048,6 +5048,192 @@
           },
           "404": {
             "description": "Curso/padres/archivo inexistentes o sin permiso vigente de aula."
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course}/topics/{topic}/units/{unit}/lessons/{lesson}": {
+      "patch": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "updateLesson",
+        "summary": "Edita una lección propia o bajo responsabilidad actual",
+        "description": "Sesión y CSRF. Administrator o responsable actual editan todas; colaborador actual solo las propias. Autor inmutable, mismo apartado. Revalidación actor -> curso y padres en transacción. Campos omitidos conservados; no-op conserva fecha. Bloques permiten conservar/reordenar/retirar archivos propios y subir reemplazos. 403 sin permiso, 404 padres ajenos, 409 formato cambiado y 422 datos inválidos. Sin control optimista general de edición concurrente.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "lesson",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLessonInput"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLessonMultipartInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lección actualizada o sin cambios efectivos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Se intentó editar contenido por bloques con los campos anteriores; recargar y usar el documento de bloques."
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Temario"
+        ],
+        "operationId": "deleteLesson",
+        "summary": "Elimina una lección con autorización por autor o responsabilidad",
+        "description": "Administrator/responsable actual sobre todas; colaborador actual solo las propias. Sesión/CSRF y revalidación actor -> curso/padres. Elimina fila e imágenes asociadas, ajusta posiciones de hermanos conservando IDs y limpia archivos tras confirmar la transacción. Fallo de limpieza se registra sin falsear el 204. No se borran registros reales para probar desde el agente.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "unit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "lesson",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Lección eliminada."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Recurso inexistente, de otro padre o lectura no autorizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "419": {
+            "$ref": "#/components/responses/SessionExpired"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -7797,7 +7983,11 @@
           "author",
           "video",
           "body_format",
-          "images"
+          "images",
+          "blocks",
+          "content_mode",
+          "can_edit",
+          "can_delete"
         ],
         "properties": {
           "id": {
@@ -7857,6 +8047,28 @@
             "items": {
               "$ref": "#/components/schemas/LessonImage"
             }
+          },
+          "blocks": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/LessonBlock"
+            },
+            "description": "Contenido ordenado para el lector. Lecciones anteriores se adaptan al consultar: texto, imágenes y vídeo, sin cambiar sus filas."
+          },
+          "content_mode": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "blocks"
+            ],
+            "description": "Selecciona el editor compatible sin convertir el contenido implícitamente."
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "can_delete": {
+            "type": "boolean"
           }
         }
       },
@@ -8038,9 +8250,12 @@
             ],
             "default": "plain",
             "description": "Omitir conserva texto literal para clientes anteriores."
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/LessonBlockDocument"
           }
         },
-        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso."
+        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso. Alternativa: blocks con texto/imagen/vídeo intercalados. No combinar bloques con body/body_format/video_url superiores. Tipos/campos desconocidos se rechazan."
       },
       "LessonImage": {
         "type": "object",
@@ -8125,9 +8340,380 @@
                 }
               }
             }
+          },
+          "blocks": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LessonBlockDocument"
+              },
+              {
+                "type": "string",
+                "maxLength": 250000,
+                "description": "JSON del documento ordenado, profundidad máxima 8. Ejemplo: [{\"type\":\"text\",\"body\":\"## Introducción\"},{\"type\":\"image\",\"image_index\":0}]"
+              }
+            ]
           }
         },
-        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso."
+        "description": "Título y al menos texto, vídeo o imagen. Autor, padres y posición de servidor. Sin edición/borrado de lecciones o progreso. Alternativa: blocks con texto/imagen/vídeo intercalados. No combinar bloques con body/body_format/video_url superiores. Tipos/campos desconocidos se rechazan."
+      },
+      "LessonTextBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "body",
+          "body_format"
+        ],
+        "properties": {
+          "type": {
+            "const": "text"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30000
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ]
+          }
+        }
+      },
+      "LessonBlockInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "body"
+            ],
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 30000
+              },
+              "body_format": {
+                "type": "string",
+                "enum": [
+                  "plain",
+                  "markdown"
+                ],
+                "default": "markdown"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "image_index"
+            ],
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "image_index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2,
+                "description": "Índice de archivo dentro de images de esta misma petición, desde cero."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "video_url"
+            ],
+            "properties": {
+              "type": {
+                "const": "video"
+              },
+              "video_url": {
+                "type": "string",
+                "maxLength": 2048,
+                "description": "Enlace HTTPS reconocido de YouTube/Vimeo, normalizado por servidor."
+              }
+            }
+          }
+        ]
+      },
+      "LessonBlockDocument": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 30,
+        "items": {
+          "$ref": "#/components/schemas/LessonBlockInput"
+        },
+        "description": "Orden de lectura persistido. Texto total hasta 30000 caracteres. Todas las imágenes subidas deben referenciarse; una misma imagen puede aparecer más de una vez. No combinar con body/body_format/video_url superiores."
+      },
+      "LessonBlock": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LessonTextBlock"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "image"
+            ],
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "image": {
+                "$ref": "#/components/schemas/LessonImage"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "video"
+            ],
+            "properties": {
+              "type": {
+                "const": "video"
+              },
+              "video": {
+                "$ref": "#/components/schemas/LessonVideo"
+              }
+            }
+          }
+        ]
+      },
+      "UpdateLessonBlockInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "body"
+            ],
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 30000
+              },
+              "body_format": {
+                "type": "string",
+                "enum": [
+                  "plain",
+                  "markdown"
+                ],
+                "default": "markdown"
+              }
+            }
+          },
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "image_index"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "image"
+                  },
+                  "image_index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2,
+                    "description": "Índice de archivo dentro de images de esta misma petición, desde cero."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "image_id"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "image"
+                  },
+                  "image_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Imagen de esta misma lección."
+                  },
+                  "alt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180,
+                    "description": "Descripción opcional; una imagen repetida debe usar la misma descripción."
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "video_url"
+            ],
+            "properties": {
+              "type": {
+                "const": "video"
+              },
+              "video_url": {
+                "type": "string",
+                "maxLength": 2048,
+                "description": "Enlace HTTPS reconocido de YouTube/Vimeo, normalizado por servidor."
+              }
+            }
+          }
+        ]
+      },
+      "UpdateLessonBlockDocument": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 30,
+        "items": {
+          "$ref": "#/components/schemas/UpdateLessonBlockInput"
+        },
+        "description": "Reemplaza la secuencia completa. image_id conserva un archivo propio; image_index referencia una subida nueva. Las imágenes existentes sin referencia se retiran tras confirmar la transacción. Máximo tres archivos contando conservados/nuevos. El orden de los bloques es el orden de lectura."
+      },
+      "UpdateLessonInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30000
+          },
+          "video_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "Enlace HTTPS reconocido de YouTube/Vimeo, sin HTML iframe."
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ],
+            "default": "plain",
+            "description": "Omitir conserva texto literal para clientes anteriores."
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/UpdateLessonBlockDocument"
+          }
+        },
+        "description": "Actualización parcial: al menos title/body/body_format/video_url/blocks. Omitir conserva. body/body_format/video_url solo para lecciones legacy; 409 para contenido blocks. blocks reemplaza todo el documento y no se combina con los campos superiores. Autor, padres y posición no editables. No-op conserva fecha.",
+        "minProperties": 1
+      },
+      "UpdateLessonMultipartInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 30000
+          },
+          "video_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "Enlace HTTPS reconocido de YouTube/Vimeo, sin HTML iframe."
+          },
+          "body_format": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ],
+            "default": "plain",
+            "description": "Omitir conserva texto literal para clientes anteriores."
+          },
+          "images": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "Campos multipart images[0][file] e images[0][alt], índices consecutivos desde cero. JPG/PNG/WebP hasta 2048 KiB y máximos independientes 4096x2048, sin ratio obligatorio.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "alt"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "alt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                }
+              }
+            }
+          },
+          "blocks": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateLessonBlockDocument"
+              },
+              {
+                "type": "string",
+                "maxLength": 250000,
+                "description": "JSON del documento ordenado. image_id propio o image_index de subida nueva, sin combinarlos en el mismo bloque."
+              }
+            ]
+          }
+        },
+        "description": "Actualización parcial: al menos title/body/body_format/video_url/blocks. Omitir conserva. body/body_format/video_url solo para lecciones legacy; 409 para contenido blocks. blocks reemplaza todo el documento y no se combina con los campos superiores. Autor, padres y posición no editables. No-op conserva fecha. Los archivos nuevos requieren blocks; POST con _method=PATCH para multipart.",
+        "minProperties": 1
       }
     },
     "responses": {

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import Button from './Button.jsx'
 import FormField from './FormField.jsx'
+import LessonActions from './LessonActions.jsx'
 import { useToasts } from './ToastProvider.jsx'
 import { createLesson, getLessons } from '../services/lessons.js'
 
 import styles from './LessonPanel.module.scss'
+import LessonContent from './LessonContent.jsx'
 
 export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
   const [page, setPage] = useState(1)
@@ -14,6 +16,7 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
 
   const queryKey = `${page}:${retry}`
   const current = result?.key === queryKey ? result : null
+  const [activeLessonId, setActiveLessonId] = useState(null)
 
   useEffect(() => {
     mounted.current = true
@@ -35,6 +38,16 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
 
   const saving = useRef(false)
   const mounted = useRef(false)
+  const panelRef = useRef(null)
+
+  const locked = pending || activeLessonId !== null
+
+  function handleLessonChanged() {
+    setActiveLessonId(null)
+    setRetry((value) => value + 1)
+    onCreated?.()
+    panelRef.current?.focus({ preventScroll: true })
+  }
 
   useEffect(() => {
     let active = true
@@ -71,7 +84,13 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
   async function handleSubmit(event) {
     event.preventDefault()
 
-    if (saving.current || !current?.context?.can_create) return
+    if (
+      saving.current ||
+      activeLessonId !== null ||
+      !current?.context?.can_create
+    ) {
+      return
+    }
 
     saving.current = true
     setPending(true)
@@ -116,7 +135,12 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
   }
 
   return (
-    <section className={styles.panel} aria-busy={!current || pending}>
+    <section
+      className={styles.panel}
+      aria-busy={!current || pending}
+      ref={panelRef}
+      tabIndex={-1}
+    >
       <h2>Lecciones de {unit.title}</h2>
 
       {result?.context?.can_create && (
@@ -126,7 +150,7 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
           aria-label="Crear lección"
           aria-busy={pending}
         >
-          <fieldset className={styles.fields} disabled={pending || !current}>
+          <fieldset className={styles.fields} disabled={locked || !current}>
             <legend>Nueva lección</legend>
 
             <p>
@@ -191,7 +215,10 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
       {current?.error && (
         <>
           <p role="alert">No se pudieron consultar las lecciones.</p>
-          <Button onClick={() => setRetry((value) => value + 1)}>
+          <Button
+            disabled={locked}
+            onClick={() => setRetry((value) => value + 1)}
+          >
             Reintentar
           </Button>
         </>
@@ -211,29 +238,22 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
 
               {lesson.author && <p>Por {lesson.author.name}</p>}
 
-              {lesson.body && <p className={styles.body}>{lesson.body}</p>}
-
-              {lesson.video && (
-                <>
-                  <iframe
-                    className={styles.video}
-                    src={lesson.video.embed_url}
-                    title={`Vídeo de ${lesson.title}`}
-                    loading="lazy"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allow="fullscreen; picture-in-picture"
-                    allowFullScreen
-                  />
-
-                  <a
-                    href={lesson.video.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Abrir vídeo en{' '}
-                    {lesson.video.provider === 'youtube' ? 'YouTube' : 'Vimeo'}
-                  </a>
-                </>
+              <LessonContent title={lesson.title} blocks={lesson.blocks} />
+              {(lesson.can_edit || lesson.can_delete) && (
+                <LessonActions
+                  courseId={courseId}
+                  topicId={topicId}
+                  unitId={unit.id}
+                  lesson={lesson}
+                  disabled={
+                    pending ||
+                    (activeLessonId !== null && activeLessonId !== lesson.id)
+                  }
+                  onLockChange={(active) => {
+                    setActiveLessonId(active ? lesson.id : null)
+                  }}
+                  onChanged={handleLessonChanged}
+                />
               )}
             </article>
           ))}
@@ -244,7 +264,7 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
               aria-label="Paginación de lecciones"
             >
               <Button
-                disabled={page <= 1}
+                disabled={locked || page <= 1}
                 onClick={() => setPage((value) => value - 1)}
               >
                 Anterior
@@ -255,7 +275,7 @@ export default function LessonPanel({ courseId, topicId, unit, onCreated }) {
               </span>
 
               <Button
-                disabled={page >= current.meta.last_page}
+                disabled={locked || page >= current.meta.last_page}
                 onClick={() => setPage((value) => value + 1)}
               >
                 Siguiente
