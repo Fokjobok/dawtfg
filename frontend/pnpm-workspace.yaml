@@ -1,8 +1,10 @@
 minimumReleaseAge: 10080
-# Security fix GHSA-ghv9-86vm-4v8m, reviewed 2026-12-02.
-# Remove this exact-version exception after 2026-12-05 18:49 UTC.
+# Exact security patches reviewed 2026-12-05; remove each exception after its date.
 minimumReleaseAgeExclude:
-  - cross-spawn@7.1.0
+  # GHSA-w3gc-668g-rf8f: remove after 2026-12-05 23:10 UTC.
+  - cross-spawn@7.1.1
+  # GHSA-3924-r96c-gp9w: remove after 2026-12-07 19:40 UTC.
+  - minimatch@11.0.10
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
 strictDepBuilds: true
@@ -12,10 +14,10 @@ allowBuilds:
   # Sass uses the registry's prebuilt watcher; never compile it during install.
   '@parcel/watcher@2.6.0': false
 overrides:
-  # GHSA-g3hv-75wg-m249. Remove when both consumers accept the patched major.
-  eslint@10.14.0>minimatch: 11.0.8
-  '@eslint/config-array@0.23.5>minimatch': 11.0.8
-  # GHSA-ghv9-86vm-4v8m; keep the ESLint consumer on the fixed 7.x release.
-  eslint@10.14.0>cross-spawn: 7.1.0
+  # GHSA-g3hv-75wg-m249 and GHSA-3924-r96c-gp9w; fixed 11.x for both consumers.
+  eslint@10.14.0>minimatch: 11.0.10
+  '@eslint/config-array@0.23.5>minimatch': 11.0.10
+  # GHSA-w3gc-668g-rf8f; keep the ESLint consumer on the fixed 7.x release.
+  eslint@10.14.0>cross-spawn: 7.1.1
   # Replace the maintainer-deprecated partial release (tldts issue #2735).
   tldts@7.4.19>tldts-core: 7.4.22

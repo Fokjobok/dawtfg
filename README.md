@@ -139,7 +139,7 @@ Las auditorías de paquetes no cubren todo el sistema operativo de los contenedo
 
 React usa JavaScript y JSX; la API conserva las convenciones de Laravel. Añade controladores, Form Requests, servicios y Policies cuando tengan una responsabilidad real. Consulta [API_GUIDE.md](docs/API_GUIDE.md) y [OpenAPI](backend/openapi.json) antes de ampliar la base.
 
-Versiones fijadas/verificadas: Node 24.22.2, pnpm 12.19.0, React 19.3.1, Vite 8.3.7, Sass 1.107.1, PHP 8.5.12, Laravel 13.40.0, Sanctum 4.4.0 y PostgreSQL 18.6. El Composer reconstruido dentro de Docker usa su lock corregido.
+Versiones fijadas/verificadas: Node 24.22.2, pnpm 12.19.0, React 19.3.1, Vite 8.3.7, Sass 1.107.1, PHP 8.5.12, Laravel 13.44.1, Sanctum 4.4.0 y PostgreSQL 18.6. El Composer reconstruido dentro de Docker usa su lock corregido.
 
 ## Base visual
 
